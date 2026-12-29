@@ -69,6 +69,16 @@ footer a{margin-right:1rem}
 .shade.on{pointer-events:auto}
 details{margin:1rem 0}
 summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underline;text-underline-offset:.2em}
+.transcript{margin:0;text-align:center}
+.transcript summary{display:inline-block;list-style:none;font-size:.8125rem;padding:.5rem .75rem}
+.transcript summary::-webkit-details-marker,.about summary::-webkit-details-marker{display:none}
+.about{margin:2rem 0 0;border:solid var(--line);border-width:1px 0}
+.about summary{display:flex;justify-content:space-between;list-style:none;color:var(--ink);font:500 1.25rem/1.4 Literata,Georgia,serif;text-decoration:none;padding:1rem 0}
+.about summary::after{content:"+" / "";color:var(--lamp)}
+.about[open] summary::after{content:"\2212" / ""}
+.about section:first-of-type{margin-top:1rem}
+.about section:last-of-type{margin-bottom:2rem}
+.landing .offer{margin-top:2rem}
 .transcript p{font-family:Literata,Georgia,serif;font-size:1.125rem}
 
 /* tonight */

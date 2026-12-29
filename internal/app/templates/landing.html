@@ -7,6 +7,8 @@
 {{template "player" .}}
 </section>
 
+<details class="about">
+<summary>What's this?</summary>
 <section>
 <h2 class="headline">A small, gentle ritual to end your day.</h2>
 <p class="promise">One minute to unwind. The rest of the night is yours.</p>
@@ -18,15 +20,6 @@
 <p>Some nights it's a minute of quiet audio. Other nights it's two pages of a book, or a line in a notebook. Do whatever helps you let go of the day.</p>
 </section>
 
-<section class="offer">
-<h2>January is on us</h2>
-<p>Free through {{day .EndDate}}, with no card and no app. {{if lt .NightsLeft 31}}That's {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}} if you join today. {{end}}After that it's planned at {{.A.Price}} a month, only if you choose to sign up.</p>
-{{if .Note}}<p class="closed">{{.Note}}</p>
-{{if .A.Waitlist}}<a class="button" href="mailto:{{.A.Support}}?subject=Tell%20me%20when%20The%20Goodnight%20Minute%20opens">Email me when it opens</a>{{end}}
-{{if .A.Preview}}<p class="hint"><a href="/join">See the signup form</a></p>{{end}}
-{{else}}<a class="button" href="/join?src={{.Data}}">Start my evening ritual</a>
-<p class="hint">For US adults who stay on their phones past their stopping time three or more nights a week.</p>{{end}}
-</section>
 
 <section class="how">
 <h2>How it works</h2>
@@ -36,10 +29,20 @@
 <li>Take your minute, then put the phone down for the night.</li>
 </ol>
 <p>Skip a night or stop whenever you like. If you go quiet, so do we.</p>
+<p>It's for US adults who stay on their phones past their stopping time three or more nights a week.</p>
 <figure class="text-sample">
 <div class="bubble">The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. <u>{{.A.PublicURL}}/n/…</u> Reply STOP to opt out.</div>
 <figcaption>What the evening text looks like.</figcaption>
 </figure>
+</section>
+</details>
+
+<section class="offer">
+<p>Free through {{day .EndDate}}, with no card and no app. {{if lt .NightsLeft 31}}That's {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}} if you join today. {{end}}After that it's planned at {{.A.Price}} a month, only if you choose to sign up.</p>
+{{if .Note}}<p class="closed">{{.Note}}</p>
+{{if .A.Waitlist}}<a class="button" href="mailto:{{.A.Support}}?subject=Tell%20me%20when%20The%20Goodnight%20Minute%20opens">Email me when it opens</a>{{end}}
+{{if .A.Preview}}<p class="hint"><a href="/join">See the signup form</a></p>{{end}}
+{{else}}<a class="button" href="/join?src={{.Data}}">Start my evening ritual</a>{{end}}
 </section>
 {{template "foot" .}}
 </div>
