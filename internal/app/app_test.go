@@ -538,3 +538,12 @@ func TestSiteBeforeTexting(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestIcons(t *testing.T) {
+	r := newRig(t, "2027-01-02 12:00")
+	for _, p := range []string{"/favicon.ico", "/apple-touch-icon.png", "/static/icon.svg", "/static/site.webmanifest", "/static/share.png"} {
+		if c, b := r.get(p); c != 200 || len(b) < 100 {
+			t.Error(p, c)
+		}
+	}
+}
