@@ -274,7 +274,7 @@ th{color:var(--soft);font-weight:400}
 .iphone[data-safari="27"] .a1{left:5rem;margin:0}
 .demo .a2{right:1.25rem;top:2.25rem;transform:rotate(90deg)}
 .demo .a3{right:5.25rem;top:1.375rem;transform:rotate(-90deg)}
-.demo .a4{right:3.25rem;bottom:1.375rem;transform:rotate(-90deg)}
+.demo .a4{right:4.5rem;bottom:2.125rem;transform:rotate(-90deg)}
 .iphone[data-safari="18"] .a3{display:none}
 .a1{animation:first 9s infinite}
 .demo .pop{animation:pop 9s infinite}
