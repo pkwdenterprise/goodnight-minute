@@ -1,14 +1,10 @@
 "use strict";
 // Pages work without this file, apart from the audio player.
 
-// Preselect the phone's own time zone on the signup form.
+// The phone knows its own time zone, so nobody is asked for it.
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 const tz = document.querySelector("select[data-detect]");
-if (tz) {
-  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const same = { "America/Detroit": "America/New_York", "America/Boise": "America/Denver" };
-  const want = same[here] || here;
-  if ([...tz.options].some((o) => o.value === want)) tz.value = want;
-}
+if (tz && [...tz.options].some((o) => o.value === zone)) tz.value = zone;
 
 function tell(url, fields) {
   return fetch(url, {
@@ -19,7 +15,7 @@ function tell(url, fields) {
 // Counting the visit from a script, not from the page load, keeps link
 // previews and carrier scanners from looking like a person.
 const open = document.querySelector("[data-open]");
-if (open && document.visibilityState === "visible") tell(open.dataset.open, { action: "open" });
+if (open && document.visibilityState === "visible") tell(open.dataset.open, { action: "open", tz: zone });
 
 // After the minute, the home page stays dark for eight hours.
 const root = document.documentElement;
@@ -295,7 +291,7 @@ if (install) {
     navigator.serviceWorker?.ready.then(async (reg) => {
       const sub = await reg.pushManager.getSubscription()
         || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(install.dataset.key) });
-      await tell("/device", { sub: JSON.stringify(sub) });
+      await tell("/device", { sub: JSON.stringify(sub), tz: zone });
     }).catch(() => {});
   }
 }
@@ -327,32 +323,29 @@ if (remind) {
   remind.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!reg) return;
-    const over = new FormData(remind).get("overrun");
-    let sub = null;
-    // Someone who isn't eligible is told so without being asked for permission.
-    if (over === null || Number(over) >= 3) {
-      try {
-        // First thing in the tap: phones only allow the question right then.
-        const asked = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(remind.dataset.key) });
-        button.disabled = true;
-        button.textContent = "One moment";
-        sub = await asked;
-      } catch (err) {
-        if (Notification.permission === "denied") {
-          say(apple ? "Notifications are off for this app. Turn them on in Settings, under Notifications, Goodnight, then try again."
-            : "Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
-        } else if (err.name === "InvalidStateError") {
-          await reg.pushManager.getSubscription().then((old) => old?.unsubscribe()).catch(() => {});
-          say("That needs one more try. Tap the button again.");
-        } else {
-          say("Your phone didn't turn notifications on. Tap the button again, and choose Allow when it asks.");
-        }
-        return;
+    let sub;
+    try {
+      // First thing in the tap: phones only allow the question right then.
+      const asked = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(remind.dataset.key) });
+      button.disabled = true;
+      button.textContent = "One moment";
+      sub = await asked;
+    } catch (err) {
+      if (Notification.permission === "denied") {
+        say(apple ? "Notifications are off for this app. Turn them on in Settings, under Notifications, Goodnight, then try again."
+          : "Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
+      } else if (err.name === "InvalidStateError") {
+        await reg.pushManager.getSubscription().then((old) => old?.unsubscribe()).catch(() => {});
+        say("That needs one more try. Tap the button again.");
+      } else {
+        say("Your phone didn't turn notifications on. Tap the button again, and choose Allow when it asks.");
       }
+      return;
     }
     try {
       const fields = new URLSearchParams(new FormData(remind));
-      if (sub) fields.set("sub", JSON.stringify(sub));
+      fields.set("sub", JSON.stringify(sub));
+      fields.set("tz", zone);
       const res = await fetch("/remind", { method: "POST", body: fields });
       const reply = await res.json();
       if (reply.next) location.assign(reply.next);
@@ -360,5 +353,75 @@ if (remind) {
     } catch {
       say("That didn't save. Check your connection and try again.");
     }
+  });
+}
+
+// ---- a number of nights ----
+
+const nights = document.querySelector(".nights");
+if (nights) {
+  const slider = nights.querySelector("input");
+  const save = nights.querySelector("button");
+  save.disabled = true; // the starting position isn't an answer
+  const read = () => {
+    const n = Number(slider.value);
+    nights.querySelector("output").textContent = n === 1 ? "1 night" : `${n} nights`;
+    slider.setAttribute("aria-valuetext", n === 1 ? "1 night" : `${n} nights`);
+    save.disabled = false;
+  };
+  for (const e of ["input", "pointerup", "keyup"]) slider.addEventListener(e, (ev) => { if (ev.key !== "Tab") read(); });
+}
+
+// ---- awake in the night ----
+
+const rest = document.querySelector(".rest");
+if (rest) {
+  const moon = rest.querySelector("button");
+  const cue = rest.querySelector(".cue");
+  const note = rest.querySelector(".note");
+  const cues = JSON.parse(rest.dataset.cues);
+  let audio, lock, shown;
+  const still = () => {
+    rest.classList.remove("playing");
+    cue.classList.remove("on");
+    shown = undefined;
+    moon.setAttribute("aria-label", "Start twenty quiet minutes");
+    lock?.release().catch(() => {});
+    lock = null;
+  };
+  moon.addEventListener("click", async () => {
+    note.textContent = "";
+    if (rest.classList.contains("playing")) {
+      audio.pause();
+      still();
+      return;
+    }
+    if (!audio) {
+      audio = new Audio(rest.dataset.src);
+      audio.addEventListener("timeupdate", () => {
+        const now = cues.findLast((c) => c.At <= audio.currentTime);
+        if (!now || now === shown || !rest.classList.contains("playing")) return;
+        shown = now;
+        cue.classList.remove("on");
+        setTimeout(() => { cue.textContent = now.Text; cue.classList.add("on"); }, 700);
+      });
+      // No click at the end, and the screen may switch itself off.
+      audio.addEventListener("ended", () => { still(); rest.classList.add("over"); });
+    }
+    rest.classList.remove("over");
+    rest.classList.add("playing");
+    moon.setAttribute("aria-label", "Stop");
+    try {
+      await audio.play();
+    } catch {
+      still();
+      note.textContent = "The sound didn't load. Check your connection and tap the moon again.";
+      audio = null;
+      return;
+    }
+    tell("/awake", {});
+    const held = await navigator.wakeLock?.request("screen").catch(() => null);
+    if (rest.classList.contains("playing")) lock = held;
+    else held?.release().catch(() => {});
   });
 }

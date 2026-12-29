@@ -1,14 +1,15 @@
 {{define "main"}}
 <div class="middle">
-<h1>One question about your week</h1>
+{{if eq .Data ""}}<h1>That's all</h1><p>There's nothing to answer right now. Thank you.</p>{{else}}
+<form method="post" action="/n/{{.Tok}}/week" class="nights">
+<h1><label for="nights">{{if eq .Data "start"}}Before this, how many nights a week did you put your phone down on time?{{else}}This past week, how many nights did you put your phone down on time?{{end}}</label></h1>
 {{template "error" .}}
-{{if ge .P.Week1 0}}<p>You've already answered this one. Thank you.</p>{{else}}
-<form method="post" action="/n/{{.Tok}}/week">
-<fieldset><legend>In the last seven nights, how many times did you put your phone down within five minutes of {{pretty .P.PhoneDown}} and stay off your feeds?</legend>
-<div class="numbers">{{range upto 7}}<label><input type="radio" name="week1" value="{{.}}" required><span>{{.}}</span></label>{{end}}</div></fieldset>
-<p class="hint">You answered the same question when you signed up. An honest zero is as useful as a seven.</p>
+<output for="nights">Slide to answer</output>
+<input type="range" id="nights" name="nights" min="0" max="7" step="1" value="3" list="zero-seven">
+<datalist id="zero-seven">{{range upto 7}}<option value="{{.}}"></option>{{end}}</datalist>
+<p class="ends"><span>0</span><span>7</span></p>
 <button class="button">Save my answer</button>
 </form>{{end}}
-<p class="small"><a href="/n/{{.Tok}}?go={{if eq .Light "day"}}thanks{{else}}menu{{end}}">Not now</a></p>
+<p class="small"><a href="{{if .N.ID}}/n/{{.Tok}}?go={{if eq .Light "day"}}thanks{{else}}menu{{end}}{{else}}/{{end}}">{{if eq .Data ""}}Back{{else}}Not now{{end}}</a></p>
 </div>
 {{end}}

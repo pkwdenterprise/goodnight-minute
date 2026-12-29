@@ -33,6 +33,7 @@ type Report struct {
 	MorningsSent, MorningsUnanswered   int
 	Concerns                           map[string]int
 	Messages                           []msgRow
+	Awake                              int
 	MissingAudio                       []string
 }
 type msgRow struct {
@@ -130,11 +131,11 @@ func (a *App) Report() (r Report, err error) {
 				r.Repeat++
 			}
 		}
-		if p.Week1 >= 0 {
+		if p.Week1 >= 0 && p.Baseline >= 0 {
 			r.Paired++
 			base, week, gain = append(base, p.Baseline), append(week, p.Week1), append(gain, p.Week1-p.Baseline)
 		}
-		if p.Week1 >= 0 || age >= 7 {
+		if (p.Week1 >= 0 && p.Baseline >= 0) || age >= 7 {
 			r.WeekDone++
 		}
 	}
@@ -192,6 +193,8 @@ func (a *App) Report() (r Report, err error) {
 		switch c.B {
 		case "visit":
 			row(c.A).Visits = c.N
+		case "awake":
+			r.Awake = c.N
 		case "ineligible":
 			row(c.A).Ineligible = c.N
 		}

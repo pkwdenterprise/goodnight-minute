@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -85,6 +86,7 @@ type view struct {
 	N          pilot.Night
 	Clip       pilot.Clip
 	Long       pilot.Clip // home page only
+	Ask        bool       // a question is waiting for this member
 	Member     bool       // this browser has reminders set up
 	Push       bool       // reached by notification, not text
 	Err        string
@@ -104,7 +106,11 @@ var zones = [][2]string{
 }
 
 func validZone(z string) bool {
-	return slices.ContainsFunc(zones, func(p [2]string) bool { return p[0] == z })
+	if !strings.Contains(z, "/") {
+		return false
+	}
+	_, err := time.LoadLocation(z)
+	return err == nil
 }
 
 func (a *App) render(w http.ResponseWriter, code int, page string, v view) {
@@ -133,6 +139,15 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /{$}", a.landing)
 	m.HandleFunc("GET /join", a.joinForm)
 	m.HandleFunc("POST /join", a.join)
+	m.HandleFunc("GET /awake", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: pilot.Awake})
+	})
+	m.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) {
+		a.St.Count("app", "awake")
+		w.WriteHeader(204)
+	})
+	m.HandleFunc("GET /question", a.question)
+	m.HandleFunc("POST /on", a.morningOn)
 	m.HandleFunc("GET /remind", a.remindPage)
 	m.HandleFunc("POST /remind", a.remind)
 	m.HandleFunc("GET /on", a.remindOn)
@@ -254,10 +269,11 @@ const homeClip = "body-breath"
 func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
-	_, member := a.member(r)
+	p, member := a.member(r)
+	ask := member && a.asking(p) != ""
 	w.Header().Set("Cache-Control", "private, no-cache")
 	c, _ := pilot.ClipByID(homeClip)
-	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Ask: ask, Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -331,7 +347,9 @@ func nightsField(r *http.Request, name string) int {
 
 // readPrefs copies the fields shared by signup and settings.
 func readPrefs(r *http.Request, p *pilot.Participant) error {
-	p.TZ = r.PostFormValue("tz")
+	if tz := r.PostFormValue("tz"); tz != "" {
+		p.TZ = tz
+	}
 	p.Evening, p.QuietStart, p.QuietEnd = r.PostFormValue("evening"), r.PostFormValue("quiet_start"), r.PostFormValue("quiet_end")
 	p.MorningOn = r.PostFormValue("morning_on") == "1"
 	p.Morning = r.PostFormValue("morning")
@@ -606,6 +624,9 @@ func (a *App) nightAct(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		}
 	}
 	err := a.engage(c.p.ID, c.n.ID, func(n *pilot.Night, p *pilot.Participant) {
+		if tz := r.PostFormValue("tz"); validZone(tz) {
+			p.TZ = tz // the phone may have travelled
+		}
 		switch act {
 		case "start":
 			if n.StartedAt.IsZero() {
@@ -658,12 +679,21 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) {
 			b, _ = files.ReadFile("audio/placeholder.mp3")
 		}
 	}
+	// Vercel refuses replies over 4.5 MB, and the long session is bigger than
+	// that. Players ask for "everything from here"; give them the next piece
+	// and they ask again.
+	const piece = 2 << 20
+	if from, ok := strings.CutPrefix(r.Header.Get("Range"), "bytes="); ok && strings.HasSuffix(from, "-") {
+		if n, err := strconv.Atoi(strings.TrimSuffix(from, "-")); err == nil && n >= 0 && n+piece < len(b) {
+			r.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", n, n+piece-1))
+		}
+	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }
 
 // MissingAudio lists recordings that still play the placeholder sound.
 func (a *App) MissingAudio() (out []string) {
-	for _, c := range append([]pilot.Clip{pilot.LongScan}, pilot.Clips...) {
+	for _, c := range append([]pilot.Clip{pilot.LongScan, pilot.Awake}, pilot.Clips...) {
 		if _, err := fs.Stat(files, "audio/"+c.ID+".mp3"); err != nil {
 			out = append(out, c.ID+".mp3")
 		}
@@ -707,14 +737,16 @@ func (a *App) morningSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		return
 	}
 	to := "?go=thanks"
-	if ns, _ := a.St.Nights(c.p.ID); len(ns) > 0 && pilot.WeekDue(c.p, ns[0].Date, c.n.Date) {
+	if a.dueQuestion(c.p) != "" {
 		to = "/week"
 	}
 	http.Redirect(w, r, "/n/"+c.tok+to, 303)
 }
 
 func (a *App) weekPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
-	a.render(w, 200, "week", c.view("Your week", c.light()))
+	v := c.view("One question", c.light())
+	v.Data = a.dueQuestion(c.p)
+	a.render(w, 200, "week", v)
 }
 
 func (c linkCtx) light() string {
@@ -725,15 +757,19 @@ func (c linkCtx) light() string {
 }
 
 func (a *App) weekSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
-	n := nightsField(r, "week1")
+	n := nightsField(r, "nights")
 	if n < 0 {
-		v := c.view("Your week", c.light())
-		v.Err = "Pick a number from 0 to 7."
+		v := c.view("One question", c.light())
+		v.Data = a.dueQuestion(c.p)
+		v.Err = "Slide to a number from 0 to 7."
 		a.render(w, 422, "week", v)
 		return
 	}
 	if err := a.update(c.p.ID, func(p *pilot.Participant) {
-		if p.Week1 < 0 {
+		switch a.dueQuestion(*p) {
+		case "start":
+			p.Baseline = n
+		case "week":
 			p.Week1 = n
 		}
 	}); err != nil {
@@ -741,6 +777,10 @@ func (a *App) weekSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		return
 	}
 	to := "?go=thanks"
+	if c.t.Kind == "settings" {
+		http.Redirect(w, r, "/", 303)
+		return
+	}
 	if c.t.Kind != "morning" {
 		to = "?go=menu"
 	}

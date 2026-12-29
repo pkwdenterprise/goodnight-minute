@@ -6,7 +6,7 @@
 <tr><th>Measure</th><th>Now</th><th>Aim</th><th>If short</th></tr>
 <tr><td>First use: first 10 people who started a ritual within two nights</td><td><b>{{.FirstUse}} of {{.FirstUseOf}}</b>{{if .FirstUseWait}}, {{.FirstUseWait}} too early{{end}}</td><td>7 of 10</td><td>Test delivery, link trust and the first screen</td></tr>
 <tr><td>Repeat use: first 10 people who used it on three of the first seven nights</td><td><b>{{.Repeat}} of {{.RepeatOf}}</b>{{if .RepeatWait}}, {{.RepeatWait}} too early{{end}}</td><td>5 of 10</td><td>Ask people who stopped if reminders were unwelcome</td></tr>
-<tr><td>Phone down: weekly answers paired with signup</td><td><b>{{.Paired}} of {{.WeekDone}}</b>, {{.Missing}} missing</td><td>7 of 10</td><td>Report the missing ones separately</td></tr>
+<tr><td>Phone down: answers for a usual week and for the first week</td><td><b>{{.Paired}} of {{.WeekDone}}</b>, {{.Missing}} missing</td><td>7 of 10</td><td>Report the missing ones separately</td></tr>
 <tr><td>Phone down: median change in nights per week</td><td>{{if .Paired}}<b>{{printf "%+.1f" .MedianGain}}</b> ({{.MedianBase}} before, {{.MedianWeek}} after){{else}}No pairs yet{{end}}</td><td>+2</td><td>If people like the audio but go back to scrolling, change the ending first</td></tr>
 </table>
 <table><caption>Reports to review before expanding</caption>
@@ -18,6 +18,7 @@
 <table><caption>Morning answers</caption>
 <tr><th>Yes</th><th>No</th><th>Already off</th><th>Skipped</th><th>Texts sent</th><th>Unanswered</th></tr>
 <tr><td>{{index .Down "yes"}}</td><td>{{index .Down "no"}}</td><td>{{index .Down "already"}}</td><td>{{index .Down "skipped"}}</td><td>{{.MorningsSent}}</td><td>{{.MorningsUnanswered}}</td></tr></table>
+<p>The twenty-minute session for people who can't sleep was started {{.Awake}} {{if eq .Awake 1}}time{{else}}times{{end}}.</p>
 <table><caption>Where people came from</caption>
 <tr><th>Source</th><th>Page views</th><th>Not eligible</th><th>Confirmed</th><th>First use</th><th>Repeat use</th></tr>
 {{range .Sources}}<tr><td>{{.Name}}</td><td>{{.Visits}}</td><td>{{.Ineligible}}</td><td>{{.Signups}}</td><td>{{.First}}</td><td>{{.Repeat}}</td></tr>{{else}}<tr><td colspan="6">Share {{$.A.PublicURL}}/?src=linkedin to track a source.</td></tr>{{end}}</table>

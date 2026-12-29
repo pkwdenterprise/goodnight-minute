@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -58,7 +60,7 @@ func subJSON(id string) string {
 }
 
 func remindForm(sub string) url.Values {
-	return url.Values{"evening": {"22:00"}, "tz": {"America/New_York"}, "overrun": {"5"}, "baseline": {"1"}, "adult": {"1"}, "src": {"app"}, "sub": {sub}, "morning": {"08:00"}}
+	return url.Values{"evening": {"22:00"}, "tz": {"America/New_York"}, "src": {"app"}, "sub": {sub}}
 }
 
 // phoneRig is a rig without texting and with a browser that keeps cookies.
@@ -95,9 +97,11 @@ func (p pushed) path() string { return strings.TrimPrefix(p.m.URL, "https://gnm.
 func TestReminderFromSignupToMorning(t *testing.T) {
 	r, f, c := phoneRig(t, "2027-01-02 12:00")
 	fm := remindForm(subJSON("one"))
-	fm.Set("morning_on", "1")
 	if code, b, _ := do(t, c, r, "/remind", fm); code != 200 || !strings.Contains(b, `"/on"`) {
 		t.Fatal(code, b)
+	}
+	if _, b, _ := do(t, c, r, "/on", url.Values{}); !strings.Contains(b, "at 8:00 AM the next morning") {
+		t.Fatal(b)
 	}
 	if len(f.got) != 1 || !strings.Contains(f.got[0].m.Body, "tonight at 10:00 PM") {
 		t.Fatalf("%+v", f.got)
@@ -144,18 +148,16 @@ func TestTurnedOffMeansStop(t *testing.T) {
 	if _, err := r.a.St.Device(ps[0].ID); err == nil {
 		t.Fatal("dead address kept")
 	}
-	// Coming back keeps the same history and doesn't ask the baseline again.
+	// Coming back keeps the same history.
 	f.err = nil
 	n := len(f.got)
 	r.until("2027-01-04 12:00")
 	fm := remindForm(subJSON("two"))
-	fm.Del("overrun")
-	fm.Del("baseline")
 	if code, b, _ := do(t, c, r, "/remind", fm); code != 200 {
 		t.Fatal(b)
 	}
 	r.until("2027-01-04 22:30")
-	if ps, _ = r.a.St.Participants(); len(ps) != 1 || ps[0].Baseline != 1 || ps[0].Status != pilot.Active {
+	if ps, _ = r.a.St.Participants(); len(ps) != 1 || ps[0].Status != pilot.Active {
 		t.Fatalf("%+v", ps)
 	}
 	eq(t, f.since(n), []string{"01-04 12:00", "01-04 22:00"})
@@ -193,7 +195,7 @@ func TestStopResumeAndDeleteInSettings(t *testing.T) {
 
 func TestRemindRefusals(t *testing.T) {
 	r, f, c := phoneRig(t, "2027-01-02 12:00")
-	for k, v := range map[string]string{"adult": "", "tz": "Europe/Paris", "evening": "12:00", "baseline": "", "overrun": "2",
+	for k, v := range map[string]string{"tz": "Nowhere/Land", "evening": "12:00",
 		"sub": `{"endpoint":"https://127.0.0.1/x","keys":{}}`} {
 		fm := remindForm(subJSON("one"))
 		fm.Set(k, v)
@@ -239,5 +241,88 @@ func TestDeviceIsNotReadableOnDiskOrInAddresses(t *testing.T) {
 		if code, _, _ := do(t, http.DefaultClient, r, "/n/"+k.Value+"/settings", nil); code != 404 {
 			t.Fatal("the cookie works as a link", code)
 		}
+	}
+}
+
+func TestQuestionsWaitForDaylight(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	home := func() bool { _, b, _ := do(t, c, r, "/", nil); return strings.Contains(b, "One quick question") }
+	answer := func(n string) {
+		_, b, at := do(t, c, r, "/question", nil)
+		if !strings.Contains(b, `type="range"`) {
+			t.Fatal(b)
+		}
+		do(t, c, r, at, url.Values{"nights": {n}})
+	}
+	if home() {
+		t.Fatal("asked on the first day")
+	}
+	r.until("2027-01-02 23:00")
+	if home() {
+		t.Fatal("asked at bedtime")
+	}
+	r.until("2027-01-03 10:00")
+	if !home() {
+		t.Fatal("not asked the next day")
+	}
+	answer("2")
+	if home() {
+		t.Fatal("asked twice")
+	}
+	r.until("2027-01-08 18:00")
+	if home() {
+		t.Fatal("asked in the evening")
+	}
+	r.until("2027-01-09 10:00")
+	if !home() {
+		t.Fatal("week not asked")
+	}
+	answer("5")
+	rep, _ := r.a.Report()
+	if home() || rep.Paired != 1 || rep.MedianGain != 3 {
+		t.Fatalf("%+v", rep)
+	}
+}
+
+func TestReminderFollowsThePhonesClock(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	r.until("2027-01-03 12:00")
+	do(t, c, r, "/device", url.Values{"sub": {subJSON("one")}, "tz": {"America/Los_Angeles"}})
+	r.until("2027-01-04 03:00")
+	eq(t, f.since(1), []string{"01-02 22:00", "01-04 01:00"}) // 10 PM in Los Angeles
+}
+
+func TestAwakePage(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	if code, b, _ := do(t, c, r, "/awake", nil); code != 200 || !strings.Contains(b, "/audio/awake.mp3") {
+		t.Fatal(code)
+	}
+	do(t, c, r, "/awake", url.Values{})
+	if rep, _ := r.a.Report(); rep.Awake != 1 {
+		t.Fatal(rep.Awake)
+	}
+}
+
+func TestLongAudioComesInPieces(t *testing.T) {
+	r, _, _ := phoneRig(t, "2027-01-02 12:00")
+	whole, _ := files.ReadFile("audio/awake.draft.mp3")
+	if len(whole) < 3<<20 {
+		t.Fatal("no long session", len(whole))
+	}
+	var got []byte
+	for len(got) < len(whole) {
+		q := httptest.NewRequest("GET", "/audio/awake.mp3", nil)
+		q.Header.Set("Range", fmt.Sprintf("bytes=%d-", len(got)))
+		w := httptest.NewRecorder()
+		r.a.Handler().ServeHTTP(w, q)
+		if w.Code != 206 || w.Body.Len() == 0 || w.Body.Len() > 3<<20 {
+			t.Fatal(w.Code, w.Body.Len())
+		}
+		got = append(got, w.Body.Bytes()...)
+	}
+	if string(got) != string(whole) {
+		t.Fatal("pieces don't add up")
 	}
 }

@@ -318,7 +318,7 @@ func TestUnconfirmedSignupIsForgotten(t *testing.T) {
 
 func TestSignupRules(t *testing.T) {
 	r := newRig(t, "2027-01-02 12:00")
-	for k, v := range map[string]string{"consent": "", "adult": "", "phone": "12", "tz": "Europe/Paris", "evening": "23:30", "baseline": "", "morning": "06:00"} {
+	for k, v := range map[string]string{"consent": "", "adult": "", "phone": "12", "tz": "Nowhere/Land", "evening": "23:30", "baseline": "", "morning": "06:00"} {
 		f := form()
 		f.Set(k, v)
 		if c, b := r.post("/join", f); c != 422 || !strings.Contains(b, `role="alert"`) {
@@ -410,12 +410,12 @@ func TestWeeklyQuestion(t *testing.T) {
 		r.post(tokRE.FindString(ev[0].Link), url.Values{"action": {"skip"}})
 		mo := r.until(at(d+1, "08:30"))
 		link := tokRE.FindString(mo[0].Link)
-		if _, b := r.post(link+"/morning", url.Values{"phone_down": {"no"}}); strings.Contains(b, "about your week") {
+		if _, b := r.post(link+"/morning", url.Values{"phone_down": {"no"}}); strings.Contains(b, `type="range"`) {
 			asked = true
 			if d != 8 {
 				t.Fatal("asked on night", d)
 			}
-			r.post(link+"/week", url.Values{"week1": {"4"}})
+			r.post(link+"/week", url.Values{"nights": {"4"}})
 		}
 	}
 	rep, _ := r.a.Report()

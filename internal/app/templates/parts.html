@@ -41,8 +41,8 @@
 {{define "prefs"}}
 <section>
 <h2>Your evening reminder</h2>
-<label for="tz">Time zone</label>
-<select id="tz" name="tz"{{if not .P.TZ}} data-detect{{end}}>{{range .Zones}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.TZ}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+{{if not .Push}}<label for="tz">Time zone</label>
+<select id="tz" name="tz"{{if not .P.TZ}} data-detect{{end}}>{{range .Zones}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.TZ}} selected{{end}}>{{index . 1}}</option>{{end}}</select>{{end}}
 <label for="evening">Remind me at</label>
 <select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
 <div class="pair">

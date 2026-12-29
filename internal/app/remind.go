@@ -57,9 +57,9 @@ func (a *App) remindPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	v := view{Title: "Evening reminder", Light: "lamp", NoIndex: true, P: p, Data: joinData{Src: source(r.URL.Query().Get("src")), Overrun: -1, Base: -1}}
+	v := view{Title: "Evening reminder", Light: "lamp", NoIndex: true, P: p, Data: source(r.URL.Query().Get("src"))}
 	if !ok {
-		v.P = pilot.Participant{Evening: "22:00", Morning: "08:00"}
+		v.P = pilot.Participant{Evening: "22:00"}
 		v.Note = a.closed()
 	}
 	a.render(w, 200, "remind", v)
@@ -84,10 +84,9 @@ func readSub(r *http.Request) (sub push.Subscription, raw []byte, err error) {
 
 func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	now := a.Now()
-	over, base := nightsField(r, "overrun"), nightsField(r, "baseline")
 	p := pilot.Participant{ID: store.NewID(), CreatedAt: now, ConfirmedAt: now, EligibleAt: now, Source: source(r.PostFormValue("src")),
 		TZ: r.PostFormValue("tz"), Evening: r.PostFormValue("evening"), QuietEnd: "07:00", Ritual: pilot.RitualIdeas[0].Text,
-		MorningOn: r.PostFormValue("morning_on") == "1", Morning: r.PostFormValue("morning"), Baseline: base, Week1: -1, Status: pilot.Active}
+		Morning: "08:00", Baseline: -1, Week1: -1, Status: pilot.Active}
 	p.PhoneDown = p.Evening
 	for _, t := range pilot.Themes {
 		p.Themes = append(p.Themes, t.ID)
@@ -96,9 +95,6 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	if m, err := pilot.Clock(p.Evening); err == nil {
 		m = (m + 60) % (24 * 60)
 		p.QuietStart = fmt.Sprintf("%02d:%02d", m/60, m%60)
-	}
-	if p.MorningOn && p.Morning < p.QuietEnd {
-		p.QuietEnd = p.Morning
 	}
 
 	sub, raw, subErr := readSub(r)
@@ -115,20 +111,10 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 		answer(w, 422, "error", a.closed())
 		return
 	case !validZone(p.TZ):
-		answer(w, 422, "error", "Choose your time zone.")
+		answer(w, 422, "error", "Your phone didn't tell us its time zone. Check its date and time settings, then try again.")
 		return
 	case timesErr != nil:
 		answer(w, 422, "error", timesErr.Error())
-		return
-	case !back && (over < 0 || base < 0):
-		answer(w, 422, "error", "Answer both questions about the last seven nights.")
-		return
-	case r.PostFormValue("adult") != "1":
-		answer(w, 422, "error", "Check the box to confirm you're 18 or older and in the US.")
-		return
-	case !back && over < 3:
-		a.countSource(p.Source, "ineligible")
-		answer(w, 422, "error", "This pilot is for people who stay on their phones past their stopping time three or more nights a week. It sounds like you already manage most nights, so we haven't kept your answers. The lamp is still yours to use.")
 		return
 	case subErr != nil:
 		answer(w, 422, "error", "This browser didn't give us a way to reach you. Try again, or open the site in Chrome or Safari.")
@@ -146,7 +132,6 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			old.TZ, old.Evening, old.QuietStart, old.QuietEnd = p.TZ, p.Evening, p.QuietStart, p.QuietEnd
-			old.MorningOn, old.Morning = p.MorningOn, p.Morning
 			old.Status, old.PauseUntil, old.Ignored, old.EligibleAt = pilot.Active, "", 0, now
 			p = old
 		}
@@ -219,6 +204,13 @@ func (a *App) device(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad subscription", 400)
 		return
 	}
+	// Follow the phone's clock, so a trip doesn't move bedtime.
+	if tz := r.PostFormValue("tz"); validZone(tz) && tz != p.TZ {
+		if err := a.update(p.ID, func(p *pilot.Participant) { p.TZ = tz }); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
 	if id, err := a.St.IDByDevice(sub.Endpoint); err == nil && id == p.ID {
 		w.WriteHeader(204) // nothing changed
 		return
@@ -235,4 +227,61 @@ func (a *App) device(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(204)
+}
+
+// dueQuestion names the one question this person could be asked now, if any.
+func (a *App) dueQuestion(p pilot.Participant) string {
+	now := a.Now()
+	if pilot.StartDue(p, now) {
+		return "start"
+	}
+	if ns, _ := a.St.Nights(p.ID); len(ns) > 0 && pilot.WeekDue(p, ns[0].Date, pilot.NightOf(now.In(pilot.Loc(p.TZ)))) {
+		return "week"
+	}
+	return ""
+}
+
+// asking is dueQuestion for the home page, where questions wait for daytime.
+func (a *App) asking(p pilot.Participant) string {
+	if h := a.Now().In(pilot.Loc(p.TZ)).Hour(); h < 6 || h >= 17 || p.Status == pilot.Stopped {
+		return ""
+	}
+	return a.dueQuestion(p)
+}
+
+func (a *App) question(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.member(r)
+	if !ok || a.dueQuestion(p) == "" {
+		http.Redirect(w, r, "/", 303)
+		return
+	}
+	t, err := a.St.NewToken(store.Token{ParticipantID: p.ID, Kind: "settings", ExpiresAt: a.Now().Add(time.Hour)})
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/n/"+t+"/week", 303)
+}
+
+// morningOn adds the optional morning question, with its own consent.
+func (a *App) morningOn(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.member(r)
+	if !ok {
+		http.Redirect(w, r, "/remind", 303)
+		return
+	}
+	err := a.update(p.ID, func(p *pilot.Participant) {
+		p.MorningOn, p.Morning = true, "08:00"
+		if m, _ := pilot.Clock(p.Morning); pilot.InQuiet(m, p.QuietStart, p.QuietEnd) {
+			p.QuietEnd = p.Morning
+		}
+	})
+	if err == nil {
+		err = a.St.SetMorningConsent(p.ID, a.Now())
+	}
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	http.Redirect(w, r, "/on", 303)
 }

@@ -47,7 +47,7 @@ type Participant struct {
 	MorningOn   bool
 	Morning     string
 	PhoneDown   string // intended phone-down time
-	Baseline    int    // nights out of seven, asked at signup
+	Baseline    int    // nights out of seven before joining; -1 when unanswered
 	Week1       int    // same question after seven nights; -1 when unanswered
 	Status      Status
 	PauseUntil  string // night the pause ends; "" means until they say so
@@ -408,10 +408,19 @@ func SurpriseClip(p Participant, night string, history []Night) Clip {
 	return pool[int(h.Sum32()%uint32(len(pool)))]
 }
 
+// StartDue reports whether to ask what a week was like before joining. Nobody
+// is asked at signup or at bedtime; after the first week it is too late to
+// remember fairly.
+func StartDue(p Participant, now time.Time) bool {
+	loc := Loc(p.TZ)
+	d := DaysBetween(p.ConfirmedAt.In(loc).Format(dateFmt), now.In(loc).Format(dateFmt))
+	return p.Baseline < 0 && !p.ConfirmedAt.IsZero() && d >= 1 && d < 7
+}
+
 // WeekDue reports whether to ask the seven-night question on the night of
 // date, given the person's first night. It stays open for one week.
 func WeekDue(p Participant, first, date string) bool {
-	if first == "" || p.Week1 >= 0 {
+	if first == "" || p.Week1 >= 0 || p.Baseline < 0 {
 		return false
 	}
 	d := DaysBetween(first, date)

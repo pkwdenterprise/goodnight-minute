@@ -34,8 +34,10 @@ func ThemeName(id string) string {
 }
 
 func ClipByID(id string) (Clip, bool) {
-	if id == LongScan.ID {
-		return LongScan, true
+	for _, c := range []Clip{LongScan, Awake} {
+		if c.ID == id {
+			return c, true
+		}
 	}
 	for _, c := range Clips {
 		if c.ID == id {
@@ -160,6 +162,88 @@ var LongScan = Clip{"body-breath-long", "breathing", "Feet to face, slowly", []C
 	{160, "Nothing to fix. Nothing to hold."},
 	{168, "Rest there, as long as you like."},
 	{174, "Set the phone down. Goodnight."},
+}}
+
+// Awake is twenty slow minutes for people who can't sleep, or who wake too
+// early. It asks for nothing, thins out as it goes, and ends in silence.
+var Awake = Clip{"awake", "breathing", "Can't sleep", []Cue{
+	{2, "You're awake. That's all right."},
+	{11, "There's nothing you need to do about it."},
+	{20, "You don't have to fall asleep. Resting is enough."},
+	{32, "Get as comfortable as you can."},
+	{42, "Let your eyes close, if they aren't already."},
+	{53, "Let the bed take all of your weight."},
+	{67, "Take a slow breath in."},
+	{73, "And a long breath out."},
+	{84, "Once more. In."},
+	{90, "And out, as slowly as you like."},
+	{103, "Now let your breath look after itself."},
+	{117, "We'll go through the body slowly. One small place at a time."},
+	{128, "If you drift off along the way, let yourself go."},
+	{142, "Start with your left foot."},
+	{151, "Feel the toes. The sole. The heel."},
+	{163, "Let the whole foot go loose."},
+	{177, "Your left ankle, and your calf."},
+	{186, "Feel where it touches the bed."},
+	{197, "Let it sink there."},
+	{211, "Your left knee. Your left thigh."},
+	{221, "That big, tired muscle can stop working now."},
+	{235, "Your whole left leg, heavy."},
+	{251, "Now your right foot."},
+	{259, "The toes. The sole. The heel."},
+	{271, "Let it fall open, however it wants to."},
+	{285, "Your right ankle, and your calf."},
+	{295, "Heavy, and warm."},
+	{309, "Your right knee. Your right thigh."},
+	{319, "Let it go."},
+	{332, "Both legs now, too heavy to lift."},
+	{350, "Your hips. Let them spread and settle."},
+	{364, "Your lower back."},
+	{372, "If it's tight, you don't have to fix it."},
+	{382, "Just breathe, and let it soften a little."},
+	{398, "Your belly. Stop holding it in."},
+	{410, "It rises by itself. It falls by itself."},
+	{428, "Your ribs, opening and closing."},
+	{440, "Your chest. Quiet, and wide."},
+	{458, "Bring your mind to your left hand."},
+	{467, "The thumb. Each finger. The palm."},
+	{480, "Let the hand lie there, empty."},
+	{494, "Your left arm, heavy all the way to the shoulder."},
+	{512, "Your right hand."},
+	{519, "The thumb. Each finger. The palm."},
+	{532, "Nothing to hold."},
+	{545, "Your right arm, heavy all the way to the shoulder."},
+	{562, "Your upper back, wide against the bed."},
+	{576, "Your shoulders. Let them slide away from your ears."},
+	{592, "Your neck, and your throat. Soft."},
+	{606, "Let the pillow hold your head. All of it."},
+	{624, "Your jaw. Let your teeth part."},
+	{637, "Your tongue, resting."},
+	{650, "Your cheeks. Your eyes, still and heavy."},
+	{665, "The small space between your eyebrows. Smooth."},
+	{680, "Your whole face, with nothing to show anyone."},
+	{699, "Now feel your whole body at once."},
+	{711, "From your feet, to the top of your head."},
+	{724, "Warm. Heavy. Held."},
+	{745, "If your mind is busy, that's fine."},
+	{756, "Let the thoughts go by, like cars on a road far away."},
+	{769, "You don't have to follow any of them."},
+	{788, "Now count your breaths out, from ten."},
+	{798, "If you lose count, it doesn't matter."},
+	{811, "Ten."},
+	{823, "Nine."},
+	{836, "Eight."},
+	{849, "Seven."},
+	{863, "Six."},
+	{877, "Five."},
+	{892, "Four."},
+	{908, "Three."},
+	{925, "Two."},
+	{944, "One."},
+	{965, "Nothing to do."},
+	{991, "Nowhere to be."},
+	{1021, "The night can look after itself."},
+	{1060, "Just rest."},
 }}
 
 type RitualIdea struct{ ID, Text string }
