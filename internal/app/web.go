@@ -179,7 +179,7 @@ func (a *App) Handler() http.Handler {
 		b, _ := files.ReadFile("static/sw.js")
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(bytes.ReplaceAll(b, []byte("__V__"), []byte(version)))
+		w.Write([]byte(strings.NewReplacer("__V__", version, "__CLIP__", homeClip).Replace(string(b))))
 	})
 	// Browsers and phones look for these at the top level.
 	for _, f := range []string{"favicon.ico", "apple-touch-icon.png"} {
@@ -239,10 +239,13 @@ func source(s string) string {
 	return s
 }
 
+// homeClip is the minute on the home page. The service worker stores it too.
+const homeClip = "body-breath"
+
 func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
-	c, _ := pilot.ClipByID("breathing-a")
+	c, _ := pilot.ClipByID(homeClip)
 	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Note: a.closed()})
 }
 
@@ -628,8 +631,10 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	b, err := files.ReadFile("audio/" + c.ID + ".mp3")
-	if err != nil {
-		b, _ = files.ReadFile("audio/placeholder.mp3")
+	if err != nil { // not recorded yet: a tone made for this clip, or the general one
+		if b, err = files.ReadFile("audio/" + c.ID + ".tone.mp3"); err != nil {
+			b, _ = files.ReadFile("audio/placeholder.mp3")
+		}
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }

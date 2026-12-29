@@ -143,7 +143,7 @@ for (const box of document.querySelectorAll(".player")) {
     if (now && now !== shown) {
       shown = now;
       cue.classList.remove("on");
-      setTimeout(() => { cue.textContent = now.Text; cue.classList.add("on"); }, 300);
+      setTimeout(() => { cue.textContent = now.Text; cue.classList.add("on"); }, 250);
     }
   };
 

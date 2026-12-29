@@ -1,6 +1,6 @@
 # Recording guide
 
-Eight one-minute recordings. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
+Nine one-minute recordings. The home page plays `body-breath.mp3`, so record that one first. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
 
 - Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in `internal/app/audio/`.
 - Start each line at the time shown, because the same times drive the on-screen words. Leave the gaps silent.
@@ -29,6 +29,25 @@ Eight one-minute recordings. Until a file exists, that clip plays a soft placeho
 | 0:35 | And out, like you're fogging a window. |
 | 0:46 | Let the next few go by on their own. |
 | 0:54 | The rest of the night is yours. Goodnight. |
+
+## Feet to face (`body-breath.mp3`)
+
+One breath for each part of the body: four seconds in, six seconds out. Say each line right on its time, so the breath can follow your voice.
+
+| Start | Line |
+|---|---|
+| 0:00 | Breathe in. Bring your mind to your feet. |
+| 0:04 | Breathe out. Let them go soft and heavy. |
+| 0:10 | In, up to your legs. Notice any tightness. |
+| 0:14 | Out, and let it go. |
+| 0:20 | In, to your belly. Feel it rise. |
+| 0:24 | Out, and feel it settle. |
+| 0:30 | In, to your shoulders. Are they holding on? |
+| 0:34 | Out, and let them drop. |
+| 0:40 | In, to your face. Notice your jaw. |
+| 0:44 | Out, and let it all soften. |
+| 0:50 | Now feel your whole body, heavy and still. |
+| 0:55 | Rest there. Set the phone down. Goodnight. |
 
 ## Shoulders first (`tension-a.mp3`)
 

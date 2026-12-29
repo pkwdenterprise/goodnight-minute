@@ -111,6 +111,8 @@ func TestSuggestions(t *testing.T) {
 	}
 	if GuideClip("2027-01-02", nil).ID != "breathing-a" ||
 		GuideClip("2027-01-03", []Night{{Clip: "breathing-a"}}).ID != "breathing-b" ||
+		GuideClip("2027-01-04", []Night{{Clip: "breathing-b"}}).ID != "body-breath" ||
+		GuideClip("2027-01-05", []Night{{Clip: "body-breath"}}).ID != "breathing-a" ||
 		GuideClip("2027-01-10", nil).Theme != "tension" {
 		t.Fatal("guide clip")
 	}

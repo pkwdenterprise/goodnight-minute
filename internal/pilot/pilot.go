@@ -356,16 +356,21 @@ func lastClip(history []Night, theme string) string {
 	return ""
 }
 
-// GuideClip alternates the two versions of this week's theme.
+// GuideClip takes turns through the versions of this week's theme.
 func GuideClip(night string, history []Night) Clip {
 	theme := WeekTheme(night)
 	prev := lastClip(history, theme)
+	var versions []Clip
+	next := 0
 	for _, c := range Clips {
-		if c.Theme == theme && c.ID != prev {
-			return c
+		if c.Theme == theme {
+			versions = append(versions, c)
+			if c.ID == prev {
+				next = len(versions)
+			}
 		}
 	}
-	return Clips[0]
+	return versions[next%len(versions)]
 }
 
 // SurpriseClip picks from the allowed themes. It avoids the last one played

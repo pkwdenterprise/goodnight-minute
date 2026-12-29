@@ -22,7 +22,7 @@ No accounts or keys are needed and no real texts are sent. Open the signup page 
    - Links: `/privacy` and `/terms`.
 2. **Host it on Vercel.** See below. The site works before Twilio is set up, with signup closed, so reviewers can read it.
 3. **Connect Twilio.** Point the number's incoming message webhook (or the Messaging Service's) at `https://YOUR-DOMAIN/sms/in`, method POST. Delivery reports set themselves up. Leave Twilio's standard STOP handling on, because the app relies on it to send the STOP confirmation.
-4. **Record the audio.** `RECORDING.md` has the eight scripts with timings.
+4. **Record the audio.** `RECORDING.md` has the nine scripts with timings.
 5. **Test on your own phone** before inviting anyone. Set `PILOT_START` to today, join, and check: confirmation, evening text, STOP, START, PAUSE, SETTINGS, DELETE, and a link opened after noon the next day.
 
 ## Vercel and Neon

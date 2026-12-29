@@ -78,7 +78,7 @@ footer a{margin-right:1rem}
 .playing .lamp-label{opacity:0}
 .playing .lamp-button:focus-visible{outline:0}
 .lamp-button:focus-visible{outline-offset:.5rem;border-radius:1rem}
-.cue{font-family:Literata,Georgia,serif;font-size:1.25rem;line-height:1.45;min-height:5.8em;margin:1.25rem auto 0;max-width:22rem;text-wrap:balance;opacity:0;transition:opacity 1.2s}
+.cue{font-family:Literata,Georgia,serif;font-size:1.25rem;line-height:1.45;min-height:5.8em;margin:1.25rem auto 0;max-width:22rem;text-wrap:balance;opacity:0;transition:opacity .7s}
 .cue.on{opacity:.85}
 .player:not(.playing) .cue{min-height:0;margin:0}
 .player-note:empty{display:none}

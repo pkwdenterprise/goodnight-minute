@@ -60,6 +60,21 @@ var Clips = []Clip{
 		{46, "Let the next few go by on their own."},
 		{54, "The rest of the night is yours. Goodnight."},
 	}},
+	// One breath for each part of the body: four seconds in, six out.
+	{"body-breath", "breathing", "Feet to face", []Cue{
+		{0, "Breathe in. Bring your mind to your feet."},
+		{4, "Breathe out. Let them go soft and heavy."},
+		{10, "In, up to your legs. Notice any tightness."},
+		{14, "Out, and let it go."},
+		{20, "In, to your belly. Feel it rise."},
+		{24, "Out, and feel it settle."},
+		{30, "In, to your shoulders. Are they holding on?"},
+		{34, "Out, and let them drop."},
+		{40, "In, to your face. Notice your jaw."},
+		{44, "Out, and let it all soften."},
+		{50, "Now feel your whole body, heavy and still."},
+		{55, "Rest there. Set the phone down. Goodnight."},
+	}},
 	{"tension-a", "tension", "Shoulders first", []Cue{
 		{0, "Start with your hands. Let them stop holding anything."},
 		{9, "If it feels good, let your shoulders soften."},
