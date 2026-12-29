@@ -1,0 +1,98 @@
+# Recording guide
+
+Eight one-minute recordings. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
+
+- Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in the `audio/` folder.
+- Start each line at the time shown, because the same times drive the on-screen words. Leave the gaps silent.
+- Speak slower and quieter than feels natural. Keep the phone or mic a hand's width away.
+- Restart nothing: the server picks up new files as soon as they are in place.
+
+## Its own pace (`breathing-a.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | You can close your eyes, or rest them on something still. |
+| 0:08 | Notice one comfortable breath. Let it find its own pace. |
+| 0:20 | There's nothing to fix. Just the air arriving, and leaving. |
+| 0:33 | If your mind wanders, that's fine. Come back to the next breath. |
+| 0:46 | One more, as slow as it likes. |
+| 0:54 | That's all. Set the phone down. Goodnight. |
+
+## A longer way out (`breathing-b.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Settle wherever you are. Let the bed or the chair hold you. |
+| 0:08 | Breathe in, however feels easy. |
+| 0:15 | And let the breath out take a little longer, if that's comfortable. |
+| 0:27 | Again. In, gently. |
+| 0:35 | And out, like you're fogging a window. |
+| 0:46 | Let the next few go by on their own. |
+| 0:54 | The rest of the night is yours. Goodnight. |
+
+## Shoulders first (`tension-a.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Start with your hands. Let them stop holding anything. |
+| 0:09 | If it feels good, let your shoulders soften. |
+| 0:20 | Unclench your jaw. Let your tongue rest. |
+| 0:31 | Smooth the space between your eyebrows. |
+| 0:41 | Feel how heavy your legs already are. |
+| 0:53 | Stay like that. Put the phone down. Goodnight. |
+
+## From the feet up (`tension-b.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Bring your attention down to your feet. They're done for today. |
+| 0:10 | Let your calves and knees go loose, if that feels all right. |
+| 0:21 | Let your hips and back be held by whatever is under you. |
+| 0:32 | Let your arms get heavy, all the way to the fingertips. |
+| 0:43 | Last, your face. Let it have no expression at all. |
+| 0:54 | Good. Nothing left to carry. Goodnight. |
+
+## A small part of today (`good-moment-a.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Let today slow down behind you. |
+| 0:07 | Recall a small part of today you enjoyed. |
+| 0:17 | It can be tiny. A warm cup. A good song. A door held open. |
+| 0:28 | Picture where you were. What could you see? |
+| 0:39 | What could you hear, or feel on your skin? |
+| 0:50 | Keep that one. The rest can go. |
+| 0:55 | Phone down. Goodnight. |
+
+## Someone in it (`good-moment-b.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Think of one person or animal who made today a little lighter. |
+| 0:10 | It might have been a look, a message, or a wag of a tail. |
+| 0:21 | Replay that moment once, slowly. |
+| 0:34 | If today was hard, borrow a moment from another day. |
+| 0:45 | Let it be the last thing you look at tonight. |
+| 0:54 | Set the phone down now. Goodnight. |
+
+## It can wait (`tomorrow-a.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Your mind may still be making a list. Let it finish its sentence. |
+| 0:09 | Name one thing that can wait until morning. |
+| 0:20 | Picture setting it on a shelf by the door. |
+| 0:31 | It will still be there. You don't have to hold it to keep it. |
+| 0:43 | If another one turns up, there's room on the shelf. |
+| 0:54 | Nothing else is due tonight. Goodnight. |
+
+## Closing up (`tomorrow-b.mp3`)
+
+| Start | Line |
+|---|---|
+| 0:00 | Imagine walking through a quiet shop at closing time. |
+| 0:09 | Turn off the light over whatever is unfinished. |
+| 0:20 | Turn off the light over whatever was said. |
+| 0:31 | Turn off the light over tomorrow. It opens later, without you. |
+| 0:43 | One lamp left. That one is yours to switch off. |
+| 0:54 | Set the phone down. Goodnight. |

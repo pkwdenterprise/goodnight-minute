@@ -1,0 +1,9 @@
+{{define "main"}}{{with .Data}}
+<h1>Pretend phone</h1>
+<p>{{.Now.Format "Monday, January 2, 3:04 PM"}}{{if .Status}}. This person is {{.Status}}{{end}}.</p>
+<div class="thread">{{range .Texts}}<div class="msg{{if .Mine}} mine{{end}}"><p>{{.Before}}{{if .Link}}<a href="{{.Link}}">{{.Link}}</a>{{end}}{{.After}}</p><time>{{.At.Format "Mon 3:04 PM"}}</time></div>{{else}}<p>No texts yet. <a href="/join?src=test">Sign up with any US number</a>, then come back here.</p>{{end}}</div>
+<div id="end"></div>
+{{if .Phone}}<form method="post" action="/dev/reply" class="reply"><input type="hidden" name="phone" value="{{.Phone}}"><label for="body">Reply as this phone</label><input type="text" id="body" name="body" autocomplete="off"><button>Send</button></form>{{end}}
+<form method="post" action="/dev/clock" class="buttons"><button name="to" value="text">Skip ahead to the next text</button><button name="to" value="hour">Skip one hour</button></form>
+<p><a href="/admin">Pilot results</a></p>
+{{end}}{{end}}

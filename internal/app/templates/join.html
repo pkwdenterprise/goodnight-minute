@@ -1,0 +1,32 @@
+{{define "main"}}
+<p class="name"><a href="/">The Goodnight Minute</a></p>
+<h1>Join the free January pilot</h1>
+{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}
+<p class="lede">About two minutes. You can change any of this later by texting SETTINGS.</p>
+{{template "error" .}}
+<form method="post" action="/join" class="long">
+<input type="hidden" name="src" value="{{.Data.Src}}">
+<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<section>
+<h2>Your nights lately</h2>
+<label for="phone_down">What time do you want your phone down?</label>
+<input type="time" id="phone_down" name="phone_down" value="{{.P.PhoneDown}}" required>
+<fieldset><legend>In the last seven nights, how many times did you stay on your phone 15 minutes or more past that?</legend>
+{{$d := .Data}}<div class="numbers">{{range upto 7}}<label><input type="radio" name="overrun" value="{{.}}" required{{if eq . $d.Overrun}} checked{{end}}><span>{{.}}</span></label>{{end}}</div></fieldset>
+<fieldset><legend>And how many nights did you put it down within five minutes of that time and stay off your feeds?</legend>
+<div class="numbers">{{range upto 7}}<label><input type="radio" name="baseline" value="{{.}}" required{{if eq . $d.Base}} checked{{end}}><span>{{.}}</span></label>{{end}}</div></fieldset>
+</section>
+{{template "prefs" .}}
+<section>
+<h2>Where to text you</h2>
+<label for="phone">US mobile number</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel-national" inputmode="tel" value="{{.Data.Phone}}" required>
+<label class="row"><input type="checkbox" name="adult" value="1" required{{if .Data.Adult}} checked{{end}}><span>I'm 18 or older and in the US.</span></label>
+<label class="row"><input type="checkbox" name="consent" value="1" required{{if .Data.Consent}} checked{{end}}><span>I agree to get automated texts from The Goodnight Minute at this number: one each evening at the time I chose, even if that is after 9 PM, and one each morning only if I turned that on above. Consent isn't required to buy anything. Message and data rates may apply. Reply STOP to end or HELP for help. See the <a href="/terms">terms</a> and <a href="/privacy">privacy notice</a>.</span></label>
+<button class="button">Text me to confirm</button>
+<p class="hint">Free through {{day .EndDate}}. No card. {{.A.Price}} a month from February 1 only if you sign up for it separately.</p>
+</section>
+</form>
+{{end}}
+{{template "foot" .}}
+{{end}}

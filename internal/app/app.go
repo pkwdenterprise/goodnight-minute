@@ -1,0 +1,467 @@
+// Package app runs the pilot: it sends what the rules allow, handles replies,
+// and serves the pages.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"goodnight/internal/pilot"
+	"goodnight/internal/sms"
+	"goodnight/internal/store"
+)
+
+type Options struct {
+	Pilot     pilot.Config
+	PublicURL string // https://goodnight.example, no trailing slash
+	Operator  string
+	Support   string // email
+	Number    string // shown to people, e.g. (555) 010-0199
+	Price     string
+	AuthToken string // Twilio token, for checking webhooks
+	AdminPass string
+	AudioDir  string
+	TrustProx bool
+	Dev       bool
+}
+
+type App struct {
+	Options
+	St  *store.Store
+	SMS sms.Sender
+	Now func() time.Time
+
+	mu     sync.Mutex // guards read-then-write on participants and nights
+	limits limiter
+	dev    *Phone
+}
+
+const consentVersion = "2026-12-29"
+
+func New(o Options, st *store.Store, s sms.Sender) *App {
+	return &App{Options: o, St: st, SMS: s, Now: time.Now, limits: limiter{m: map[string][]time.Time{}}}
+}
+
+// Run ticks until ctx ends.
+func (a *App) Run(ctx context.Context) {
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		a.Tick(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+type outgoing struct {
+	p     pilot.Participant
+	night pilot.Night
+	kind  string
+}
+
+// Tick looks at everyone once. Decisions and claims happen under the lock;
+// sending happens after, so a slow provider never blocks a page.
+func (a *App) Tick(ctx context.Context) {
+	now := a.Now()
+	if now.UTC().Format("2006-01-02") >= a.Pilot.PurgeOn {
+		if err := a.St.Purge(); err != nil {
+			slog.Error("purge", "err", err)
+		}
+		return
+	}
+	a.mu.Lock()
+	out, err := a.plan(now)
+	a.mu.Unlock()
+	if err != nil {
+		slog.Error("plan", "err", err)
+	}
+	for _, o := range out {
+		a.deliver(ctx, o)
+	}
+}
+
+func (a *App) plan(now time.Time) ([]outgoing, error) {
+	ps, err := a.St.Participants()
+	if err != nil {
+		return nil, err
+	}
+	a.St.DropExpiredTokens(now.Add(-24 * time.Hour))
+	var out []outgoing
+	for _, p := range ps {
+		if p.Status == pilot.Pending && now.Sub(p.CreatedAt) > 48*time.Hour {
+			// Never confirmed, so nothing about them should be kept.
+			if err := a.St.Delete(p.ID); err != nil {
+				return out, err
+			}
+			continue
+		}
+		if p.Status == pilot.Pending || p.Status == pilot.Stopped || p.Status == pilot.Waiting {
+			continue
+		}
+		ns, err := a.St.Nights(p.ID)
+		if err != nil {
+			return out, err
+		}
+		var last *pilot.Night
+		if len(ns) > 0 {
+			last = &ns[len(ns)-1]
+		}
+		act, date := pilot.Decide(a.Pilot, p, last, now)
+		switch act {
+		case pilot.StartRest:
+			p.Status, p.Ignored, p.PauseUntil = pilot.Resting, 2, pilot.AddDays(date, pilot.RestNights)
+			err = a.St.SaveParticipant(p)
+		case pilot.StartWait:
+			p.Status, p.PauseUntil = pilot.Waiting, ""
+			err = a.St.SaveParticipant(p)
+		case pilot.SendEvening, pilot.SendGentle:
+			n := pilot.Night{ID: store.NewID(), ParticipantID: p.ID, Date: date, Gentle: act == pilot.SendGentle, SentAt: now}
+			var ok bool
+			if ok, err = a.St.ClaimNight(n); err != nil || !ok {
+				break
+			}
+			if n.Gentle {
+				p.Ignored = 1
+			} else if p.Status == pilot.Paused {
+				p.Ignored = 0
+			} else {
+				p.Ignored = pilot.IgnoredAfter(p, last)
+			}
+			p.Status, p.PauseUntil = pilot.Active, ""
+			if err = a.St.SaveParticipant(p); err == nil {
+				kind := "evening"
+				if n.Gentle {
+					kind = "gentle"
+				}
+				out = append(out, outgoing{p, n, kind})
+			}
+		case pilot.SendMorning:
+			var ok bool
+			if ok, err = a.St.ClaimMorning(last.ID, now); err == nil && ok {
+				out = append(out, outgoing{p, *last, "morning"})
+			}
+		}
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+func (a *App) deliver(ctx context.Context, o outgoing) {
+	// Someone may have texted STOP since the plan was made.
+	if p, err := a.St.Participant(o.p.ID); err != nil || p.Status != pilot.Active {
+		a.St.SetNightSend(o.night.ID, "failed")
+		return
+	}
+	exp := a.Now().Add(10 * time.Hour)
+	if o.kind != "morning" {
+		exp = pilot.At(o.night.Date, "11:59", pilot.Loc(o.p.TZ)) // the night ends at noon
+	}
+	tok, err := a.St.NewToken(store.Token{ParticipantID: o.p.ID, Kind: o.kind, NightID: o.night.ID, ExpiresAt: exp})
+	if err != nil {
+		slog.Error("token", "err", err)
+		return
+	}
+	link := a.PublicURL + "/n/" + tok
+	var body string
+	switch o.kind {
+	case "evening":
+		body = "The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. " + link + " Reply STOP to opt out."
+	case "gentle":
+		body = "The Goodnight Minute: Your evening minute is here if you'd like it. If not, we'll stay quiet. " + link + " Reply STOP to opt out."
+	case "morning":
+		body = "The Goodnight Minute: How did last night go? Did you put the phone down within five minutes of the check-in and stay off your feeds until morning? " +
+			"Reply 1 Yes, 2 No, 3 Already off, 4 Skipped. Or tap: " + link
+	}
+	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, body)
+	if o.kind != "morning" {
+		if err := a.St.SetNightSend(o.night.ID, status); err != nil {
+			slog.Error("night status", "err", err)
+		}
+	}
+}
+
+// send records the message, then sends it once. It never retries.
+func (a *App) send(ctx context.Context, pid, nightID, kind, body string) string {
+	phone, err := a.St.Phone(pid)
+	if err != nil {
+		slog.Error("contact", "err", err)
+		return "failed"
+	}
+	m := store.Message{ID: store.NewID(), ParticipantID: pid, NightID: nightID, Kind: kind, Status: "sending", At: a.Now()}
+	if err := a.St.AddMessage(m); err != nil {
+		slog.Error("message", "err", err)
+		return "failed"
+	}
+	_, err = a.SMS.Send(ctx, phone, body, m.ID)
+	var api *sms.APIError
+	switch {
+	case err == nil:
+		a.St.UpdateMessage(m.ID, "sent", "")
+		return "sent"
+	case errors.As(err, &api):
+		slog.Warn("text refused", "kind", kind, "code", api.Code)
+		a.St.UpdateMessage(m.ID, "failed", fmt.Sprint(api.Code))
+		if api.Code == sms.OptedOut {
+			a.stop(pid)
+		}
+		return "failed"
+	}
+	slog.Warn("text outcome unknown", "kind", kind)
+	a.St.UpdateMessage(m.ID, "unknown", "timeout")
+	return "unknown"
+}
+
+// Delivery handles a status report from the provider.
+func (a *App) Delivery(msgID, status, code string) {
+	switch status {
+	case "delivered":
+	case "undelivered", "failed", "canceled":
+		status = "failed"
+	default:
+		return
+	}
+	m, err := a.St.UpdateMessage(msgID, status, code)
+	if err != nil {
+		return
+	}
+	if m.Kind == "evening" || m.Kind == "gentle" {
+		a.St.SetNightSend(m.NightID, m.Status)
+	}
+	if code == fmt.Sprint(sms.OptedOut) {
+		a.stop(m.ParticipantID)
+	}
+}
+
+func (a *App) update(id string, f func(*pilot.Participant)) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p, err := a.St.Participant(id)
+	if err != nil {
+		return err
+	}
+	f(&p)
+	return a.St.SaveParticipant(p)
+}
+
+func (a *App) stop(id string) {
+	if err := a.update(id, func(p *pilot.Participant) { p.Status, p.PauseUntil = pilot.Stopped, "" }); err != nil {
+		slog.Error("stop", "err", err)
+	}
+}
+
+func (a *App) resume(id string) error {
+	now := a.Now()
+	return a.update(id, func(p *pilot.Participant) {
+		p.Status, p.PauseUntil, p.Ignored, p.EligibleAt = pilot.Active, "", 0, now
+	})
+}
+
+func (a *App) pause(id string, nights int) error {
+	now := a.Now()
+	return a.update(id, func(p *pilot.Participant) {
+		if p.Status == pilot.Stopped || p.Status == pilot.Pending {
+			return
+		}
+		p.Status, p.PauseUntil, p.Ignored = pilot.Paused, "", 0
+		if nights > 0 {
+			// Tonight counts if tonight's text hasn't gone out yet.
+			from := pilot.NightOf(now.In(pilot.Loc(p.TZ)))
+			if ns, _ := a.St.Nights(id); len(ns) > 0 && ns[len(ns)-1].Date == from {
+				from = pilot.AddDays(from, 1)
+			}
+			p.PauseUntil = pilot.AddDays(from, nights)
+		}
+	})
+}
+
+// engage notes that someone responded to an invitation, which clears any
+// count of ignored ones.
+func (a *App) engage(pid, nightID string, f func(*pilot.Night, *pilot.Participant)) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p, err := a.St.Participant(pid)
+	if err != nil {
+		return err
+	}
+	n, err := a.St.Night(nightID)
+	if err != nil {
+		return err
+	}
+	if n.EngagedAt.IsZero() {
+		n.EngagedAt = a.Now()
+	}
+	p.Ignored = 0
+	if p.Status == pilot.Resting {
+		p.Status, p.PauseUntil = pilot.Active, ""
+	}
+	if f != nil {
+		f(&n, &p)
+	}
+	if err := a.St.SaveNightActivity(n); err != nil {
+		return err
+	}
+	return a.St.SaveParticipant(p)
+}
+
+func (a *App) settingsLink(pid string) (string, error) {
+	t, err := a.St.NewToken(store.Token{ParticipantID: pid, Kind: "settings", ExpiresAt: a.Now().Add(time.Hour)})
+	return a.PublicURL + "/n/" + t + "/settings", err
+}
+
+// Inbound handles one text from a phone and returns the reply, or "" for none.
+// optOut is the provider's own reading of the message, when it gives one.
+func (a *App) Inbound(phone, body, optOut string) string {
+	word := strings.ToUpper(strings.Trim(strings.Join(strings.Fields(body), " "), " .!\"'"))
+	help := "The Goodnight Minute: one evening text a night. Text SETTINGS, PAUSE, RESUME, DELETE or STOP. Help: " +
+		a.Support + ". Msg & data rates may apply. This number isn't monitored. In a crisis, call or text 988."
+
+	id, err := a.St.IDByPhone(phone)
+	if err != nil {
+		if word == "HELP" || word == "INFO" {
+			return help
+		}
+		return ""
+	}
+
+	if optOut == "STOP" {
+		word = "STOP"
+	}
+	switch word {
+	case "STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT", "OPT OUT", "STOP PLEASE", "PLEASE STOP":
+		a.stop(id)
+		return "" // Twilio sends the confirmation
+	}
+
+	p, err := a.St.Participant(id)
+	if err != nil {
+		return ""
+	}
+	switch word {
+	case "HELP", "INFO":
+		return help
+	case "DELETE":
+		return "This erases your number, settings and history. Reply DELETE ME to go ahead."
+	case "DELETE ME":
+		if err := a.St.Delete(id); err != nil {
+			slog.Error("delete", "err", err)
+			return "That didn't work. Email " + a.Support + " and we'll delete it by hand."
+		}
+		return "Done. Your number and history are deleted. Goodnight."
+	}
+
+	if p.Status == pilot.Pending {
+		if word != "YES" && word != "Y" && word != "START" {
+			return "Reply YES to start your evening texts, or STOP to cancel."
+		}
+		now := a.Now()
+		if err := a.update(id, func(p *pilot.Participant) {
+			p.Status, p.ConfirmedAt, p.EligibleAt = pilot.Active, now, now
+			p.PauseUntil = ""
+		}); err != nil {
+			return ""
+		}
+		p, _ = a.St.Participant(id)
+		return "You're in. " + a.firstText(p) + " Text SETTINGS to change anything, PAUSE for a break, or STOP to end."
+	}
+
+	switch word {
+	case "START", "UNSTOP", "RESUME":
+		if a.resume(id) != nil {
+			return ""
+		}
+		p, _ = a.St.Participant(id)
+		return "Welcome back. " + a.firstText(p)
+	}
+	if p.Status == pilot.Stopped {
+		return "" // nothing goes to someone who opted out
+	}
+	switch word {
+	case "PAUSE":
+		if a.pause(id, 0) != nil {
+			return ""
+		}
+		return "Paused. No more texts until you reply RESUME."
+	case "SETTINGS":
+		l, err := a.settingsLink(id)
+		if err != nil {
+			return ""
+		}
+		return "Your settings, open for one hour: " + l
+	}
+
+	if ans, ok := map[string]string{"1": "yes", "YES": "yes", "Y": "yes", "2": "no", "NO": "no", "N": "no",
+		"3": "already", "ALREADY OFF": "already", "4": "skipped", "SKIPPED": "skipped"}[word]; ok {
+		ns, _ := a.St.Nights(id)
+		if len(ns) > 0 {
+			n := ns[len(ns)-1]
+			if !n.MorningSentAt.IsZero() && a.Now().Sub(n.MorningSentAt) < 12*time.Hour {
+				if a.engage(id, n.ID, func(n *pilot.Night, _ *pilot.Participant) {
+					n.PhoneDown, n.AnsweredAt = ans, a.Now()
+				}) != nil {
+					return ""
+				}
+				if ans == "skipped" {
+					return "Thanks. If the timing is off, text SETTINGS to change it or PAUSE for a break."
+				}
+				return "Thanks, saved."
+			}
+		}
+	}
+	// Two at most per day, so two auto-responders can't talk all night.
+	if !a.limits.ok("auto:"+id, 2, 24*time.Hour, a.Now()) {
+		return ""
+	}
+	return "This number isn't monitored. Text SETTINGS, PAUSE, HELP or STOP, or email " + a.Support + ". In a crisis, call or text 988."
+}
+
+func (a *App) firstText(p pilot.Participant) string {
+	at, ok := pilot.NextEvening(a.Pilot, p, a.Now())
+	if !ok {
+		return "The pilot has ended, so there are no more texts."
+	}
+	local := a.Now().In(at.Location())
+	when := at.Format("Monday, January 2")
+	if at.YearDay() == local.YearDay() && at.Year() == local.Year() {
+		when = "today"
+		if at.Hour() >= 17 {
+			when = "tonight"
+		}
+	}
+	return fmt.Sprintf("Your next text comes %s at %s.", when, at.Format("3:04 PM"))
+}
+
+// limiter is a small sliding-window counter, kept in memory.
+type limiter struct {
+	mu sync.Mutex
+	m  map[string][]time.Time
+}
+
+func (l *limiter) ok(key string, max int, per time.Duration, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.m) > 10000 {
+		l.m = map[string][]time.Time{}
+	}
+	keep := l.m[key][:0]
+	for _, t := range l.m[key] {
+		if now.Sub(t) < per {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= max {
+		l.m[key] = keep
+		return false
+	}
+	l.m[key] = append(keep, now)
+	return true
+}

@@ -1,0 +1,16 @@
+{{define "main"}}
+<p class="name"><a href="/">The Goodnight Minute</a></p>
+<h1>Text message terms</h1>
+<div class="prose">
+<p>The Goodnight Minute sends one automated text each evening at the time you choose. If you turn it on, it also sends one each morning. You may get a short reply when you text us a command, and one text to confirm your number.</p>
+<p>Message and data rates may apply. Carriers are not liable for delayed or undelivered messages.</p>
+<h2>Commands</h2>
+<p><b>STOP</b> ends all texts. <b>START</b> turns them back on. <b>PAUSE</b> and <b>RESUME</b> take a break and end it. <b>SETTINGS</b> sends a private link to change anything. <b>DELETE</b> erases your information. <b>HELP</b> tells you how to reach us.</p>
+<h2>Cost</h2>
+<p>The pilot is free through {{day .EndDate}} and the texts stop on that date. We plan to offer a paid version at {{.A.Price}} a month from February 1. You'd have to sign up for it separately. Joining the pilot doesn't enroll you in anything.</p>
+<h2>What this is</h2>
+<p>General wellness support for US adults. It isn't medical advice or treatment, and nobody reads replies as they arrive. If you're in crisis, call or text 988. In an emergency, call 911.</p>
+<p>Run by {{.A.Operator}}. Contact <a href="mailto:{{.A.Support}}">{{.A.Support}}</a>. See also the <a href="/privacy">privacy notice</a>.</p>
+</div>
+{{template "foot" .}}
+{{end}}

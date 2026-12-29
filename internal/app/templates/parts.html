@@ -1,0 +1,60 @@
+{{define "player"}}
+<div class="player" data-src="/audio/{{.Clip.ID}}.mp3" data-clip="{{.Clip.ID}}" data-cues="{{json .Clip.Cues}}"{{if .Tok}} data-post="/n/{{.Tok}}"{{end}}>
+  <button type="button" class="lamp-button"><span class="glow" aria-hidden="true"></span><span class="lamp-label">Start the minute</span></button>
+  <p class="cue" aria-hidden="true"></p>
+  <p class="player-note" role="status"></p>
+</div>
+<details class="transcript"><summary>Read it instead</summary>
+{{range .Clip.Cues}}<p>{{.Text}}</p>{{end}}
+</details>
+{{end}}
+
+{{define "error"}}{{if .Err}}<p class="error" role="alert">{{.Err}}</p>{{end}}{{end}}
+
+{{define "ritual-picker"}}
+{{range .Ideas}}<label class="row"><input type="radio" name="ritual" value="{{.Text}}" id="r-{{.ID}}"{{if eq .Text $.P.Ritual}} checked{{end}}><span>{{.Text}}</span></label>{{end}}
+<label class="row"><input type="radio" name="ritual" value="own" id="r-own"{{if and .P.Ritual (not (idea .P.Ritual))}} checked{{end}}><span>something else</span></label>
+<div class="own"><label for="ritual_own">In a few words</label><input type="text" id="ritual_own" name="ritual_own" maxlength="60" autocomplete="off" value="{{if not (idea .P.Ritual)}}{{.P.Ritual}}{{end}}"></div>
+{{end}}
+
+{{define "prefs"}}
+<section>
+<h2>Your evening text</h2>
+<label for="tz">Time zone</label>
+<select id="tz" name="tz"{{if not .P.TZ}} data-detect{{end}}>{{range .Zones}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.TZ}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+<label for="evening">Text me at</label>
+<input type="time" id="evening" name="evening" value="{{.P.Evening}}" required>
+<p class="hint">Any time from 5:00 PM to 3:00 AM.</p>
+<div class="pair">
+<div><label for="quiet_start">Quiet from</label><input type="time" id="quiet_start" name="quiet_start" value="{{.P.QuietStart}}" required></div>
+<div><label for="quiet_end">until</label><input type="time" id="quiet_end" name="quiet_end" value="{{.P.QuietEnd}}" required></div>
+</div>
+<p class="hint">Nothing is ever sent during quiet hours. If our server is running late, we skip the night.</p>
+</section>
+<section>
+<h2>Your ritual</h2>
+<fieldset><legend>Once my phone is on the charger, I'd like to</legend>
+{{template "ritual-picker" .}}
+</fieldset>
+<fieldset><legend>Show me first</legend>
+<label class="row"><input type="radio" name="path" value="mine"{{if eq .P.Path "mine"}} checked{{end}}><span>My ritual</span></label>
+<label class="row"><input type="radio" name="path" value="guide"{{if eq .P.Path "guide"}} checked{{end}}><span>A minute of guided audio</span></label>
+<label class="row"><input type="radio" name="path" value="surprise"{{if eq .P.Path "surprise"}} checked{{end}}><span>A surprise</span></label>
+<label class="row"><input type="radio" name="path" value=""{{if eq .P.Path ""}} checked{{end}}><span>I'll see what I like</span></label>
+</fieldset>
+<fieldset><legend>Surprises can come from</legend>
+{{range .Themes}}<label class="row"><input type="checkbox" name="themes" value="{{.ID}}"{{if has $.P.Themes .ID}} checked{{end}}><span>{{.Name}}</span></label>{{end}}
+</fieldset>
+</section>
+<section>
+<h2>Morning check-in</h2>
+<label class="row"><input type="checkbox" name="morning_on" value="1"{{if .P.MorningOn}} checked{{end}}><span>Also text me one short question the next morning. This is optional, and separate from the evening text.</span></label>
+<label for="morning">Morning text at</label>
+<input type="time" id="morning" name="morning" value="{{.P.Morning}}">
+</section>
+{{end}}
+
+{{define "foot"}}
+<footer><p>The Goodnight Minute is run by {{.A.Operator}}. It is general wellness support, not medical care, and nobody monitors replies. In a crisis, call or text 988.</p>
+<p><a href="/privacy">Privacy</a> <a href="/terms">Text message terms</a> <a href="mailto:{{.A.Support}}">{{.A.Support}}</a></p></footer>
+{{end}}

@@ -1,0 +1,14 @@
+{{define "main"}}
+<div class="middle night" data-open="/n/{{.Tok}}">
+{{template "error" .}}
+<form method="post" action="/n/{{.Tok}}">
+<input type="hidden" name="path" value="mine">
+<fieldset class="sentence"><legend><h1>Tonight I'll put my phone on the charger and</h1></legend>
+{{template "ritual-picker" .}}
+</fieldset>
+<p class="journal-prompt">If you want a prompt: {{.Data}}</p>
+<button class="button" name="action" value="start">I'm ready</button>
+<p class="quiet"><button name="action" value="skip" formnovalidate>Skip tonight</button></p>
+</form>
+</div>
+{{end}}

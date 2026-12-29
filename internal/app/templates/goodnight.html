@@ -1,0 +1,10 @@
+{{define "main"}}
+<div class="middle end">
+<h1>Goodnight.</h1>
+{{if eq .P.Status "paused"}}<p>Your texts are paused. {{if .P.PauseUntil}}They start again on {{day .P.PauseUntil}}.{{end}}</p>
+{{else if not .N.SkippedAt.IsZero}}<p>Skipped for tonight. Nothing else is coming.</p>
+{{else if and (eq .N.Path "mine") .P.Ritual}}<p>Phone on the charger, then {{.P.Ritual}}. Take as long as you like.</p>
+{{else}}<p>Phone down. The rest of the night is yours.</p>{{end}}
+<p class="small"><a href="/n/{{.Tok}}?go=menu">Back to tonight's options</a></p>
+</div>
+{{end}}

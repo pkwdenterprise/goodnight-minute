@@ -1,0 +1,14 @@
+{{define "main"}}
+<div class="middle">
+<h1>One question about your week</h1>
+{{template "error" .}}
+{{if ge .P.Week1 0}}<p>You've already answered this one. Thank you.</p>{{else}}
+<form method="post" action="/n/{{.Tok}}/week">
+<fieldset><legend>In the last seven nights, how many times did you put your phone down within five minutes of {{pretty .P.PhoneDown}} and stay off your feeds?</legend>
+<div class="numbers">{{range upto 7}}<label><input type="radio" name="week1" value="{{.}}" required><span>{{.}}</span></label>{{end}}</div></fieldset>
+<p class="hint">You answered the same question when you signed up. An honest zero is as useful as a seven.</p>
+<button class="button">Save my answer</button>
+</form>{{end}}
+<p class="small"><a href="/n/{{.Tok}}?go={{if eq .Light "day"}}thanks{{else}}menu{{end}}">Not now</a></p>
+</div>
+{{end}}

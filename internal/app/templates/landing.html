@@ -1,0 +1,32 @@
+{{define "main"}}
+<div class="landing">
+<p class="name">The Goodnight Minute</p>
+<h1>One minute to unwind. The rest of the night is yours.</h1>
+<p class="lede">Ever looked up from your phone at night and wondered where the last half hour went? Pick a time. We send one text. You take a minute, then put the phone down.</p>
+
+<figure class="text-sample">
+<div class="bubble">The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. <u>{{.A.PublicURL}}/n/…</u> Reply STOP to opt out.</div>
+<figcaption>The only text you get in the evening.</figcaption>
+</figure>
+
+<section class="try">
+<h2>Try one now</h2>
+<p>This is a real minute from the first week. The page goes dark as it plays.</p>
+{{template "player" .}}
+</section>
+
+<section>
+<h2>Or do something you'd rather do</h2>
+<p>Read two pages. Tidy one surface. Write a line in a notebook. You name it, we remind you, and it happens away from the screen.</p>
+<p>If you like, one question the next morning asks how it went. Ignore us twice and we go quiet by ourselves.</p>
+</section>
+
+<section class="offer">
+<h2>Free through {{day .EndDate}}</h2>
+<p>Join today and you get {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}}. We plan to charge {{.A.Price}} a month starting February 1, only if you choose to subscribe. No card now, no automatic billing, no app to install.</p>
+{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}<a class="button" href="/join?src={{.Data}}">Join the free January pilot</a>
+<p class="hint">For US adults who stay on their phones past their stopping time three or more nights a week.</p>{{end}}
+</section>
+{{template "foot" .}}
+</div>
+{{end}}

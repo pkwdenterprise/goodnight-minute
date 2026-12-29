@@ -1,0 +1,27 @@
+{{define "main"}}
+<h1>How did last night go?</h1>
+{{template "error" .}}
+<form method="post" action="/n/{{.Tok}}/morning">
+<fieldset><legend>Did you put the phone down within five minutes of the check-in and stay off your feeds until morning?</legend>
+<label class="row"><input type="radio" name="phone_down" value="yes" required{{if eq .N.PhoneDown "yes"}} checked{{end}}><span>Yes</span></label>
+<label class="row"><input type="radio" name="phone_down" value="no"{{if eq .N.PhoneDown "no"}} checked{{end}}><span>No</span></label>
+<label class="row"><input type="radio" name="phone_down" value="already"{{if eq .N.PhoneDown "already"}} checked{{end}}><span>Already off</span></label>
+<label class="row"><input type="radio" name="phone_down" value="skipped"{{if eq .N.PhoneDown "skipped"}} checked{{end}}><span>Skipped</span></label>
+</fieldset>
+<p class="hint">Everything below is optional.</p>
+<fieldset><legend>Did you try the ritual?</legend><div class="segments">
+<label><input type="radio" name="tried" value="yes"{{if eq .N.Tried "yes"}} checked{{end}}><span>Yes</span></label>
+<label><input type="radio" name="tried" value="no"{{if eq .N.Tried "no"}} checked{{end}}><span>No</span></label></div></fieldset>
+<fieldset><legend>How did you feel afterward?</legend><div class="segments">
+<label><input type="radio" name="felt" value="better"{{if eq .N.Felt "better"}} checked{{end}}><span>Better</span></label>
+<label><input type="radio" name="felt" value="same"{{if eq .N.Felt "same"}} checked{{end}}><span>Same</span></label>
+<label><input type="radio" name="felt" value="worse"{{if eq .N.Felt "worse"}} checked{{end}}><span>Worse</span></label></div></fieldset>
+<details{{if .N.Concern}} open{{end}}><summary>Something about it bothered me</summary>
+<label class="row"><input type="radio" name="concern" value="pressure"{{if eq .N.Concern "pressure"}} checked{{end}}><span>It felt like pressure</span></label>
+<label class="row"><input type="radio" name="concern" value="unwanted"{{if eq .N.Concern "unwanted"}} checked{{end}}><span>I didn't want the text</span></label>
+<label class="row"><input type="radio" name="concern" value="scrolling"{{if eq .N.Concern "scrolling"}} checked{{end}}><span>I ended up scrolling more</span></label>
+</details>
+<button class="button">Save my answer</button>
+</form>
+<p class="small"><a href="/n/{{.Tok}}/settings">Settings</a></p>
+{{end}}

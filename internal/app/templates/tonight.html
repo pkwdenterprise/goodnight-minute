@@ -1,0 +1,11 @@
+{{define "main"}}
+<div class="middle night" data-open="/n/{{.Tok}}">
+<h1>Ready to wind down?</h1>
+<nav class="choices" aria-label="Tonight's options">
+{{range $i, $c := .Data.Choices}}<a href="/n/{{$.Tok}}?go={{$c.Key}}" class="choice{{if eq $i 0}} first{{end}}"><b>{{$c.Label}}</b><span>{{$c.Detail}}</span></a>{{end}}
+</nav>
+<form method="post" action="/n/{{.Tok}}" class="quiet"><button name="action" value="skip">Skip tonight</button><button name="action" value="pause">Pause for three nights</button></form>
+<p class="small"><a href="/n/{{.Tok}}/settings">Settings</a>{{if .Data.Week}} <a href="/n/{{.Tok}}/week">One question about your week</a>{{end}}</p>
+{{if .Data.Ending}}<p class="small">The free pilot ends {{day .EndDate}}. The texts stop by themselves.</p>{{end}}
+</div>
+{{end}}

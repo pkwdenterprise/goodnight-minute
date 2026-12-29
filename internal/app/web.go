@@ -1,0 +1,783 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"goodnight/internal/pilot"
+	"goodnight/internal/sms"
+	"goodnight/internal/store"
+)
+
+//go:embed static templates audio
+var files embed.FS
+
+var pages = func() map[string]*template.Template {
+	fm := template.FuncMap{
+		"pretty": pilot.Pretty, "theme": pilot.ThemeName, "has": func(l []string, s string) bool { return slices.Contains(l, s) },
+		"day": func(d string) string { t, _ := time.Parse("2006-01-02", d); return t.Format("January 2") },
+		"upto": func(n int) []int {
+			o := make([]int, n+1)
+			for i := range o {
+				o[i] = i
+			}
+			return o
+		},
+		"capital": func(s string) string { return strings.ToUpper(s[:1]) + s[1:] },
+		"idea": func(s string) bool {
+			return slices.ContainsFunc(pilot.RitualIdeas, func(i pilot.RitualIdea) bool { return i.Text == s })
+		},
+		"json": func(v any) (string, error) { b, err := json.Marshal(v); return string(b), err },
+	}
+	m := map[string]*template.Template{}
+	names, _ := fs.Glob(files, "templates/*.html")
+	for _, n := range names {
+		b := strings.TrimSuffix(filepath.Base(n), ".html")
+		if b != "base" && b != "parts" {
+			m[b] = template.Must(template.New("base.html").Funcs(fm).ParseFS(files, "templates/base.html", "templates/parts.html", n))
+		}
+	}
+	return m
+}()
+
+// view is what every page template receives.
+type view struct {
+	A          *App
+	Title      string
+	Light      string // lamp, dim, dark, day, plain
+	Tok        string
+	P          pilot.Participant
+	N          pilot.Night
+	Clip       pilot.Clip
+	Err        string
+	Note       string
+	Data       any
+	NoIndex    bool
+	Themes     []pilot.Theme
+	Ideas      []pilot.RitualIdea
+	Zones      [][2]string
+	NightsLeft int
+	EndDate    string
+}
+
+var zones = [][2]string{
+	{"America/New_York", "Eastern"}, {"America/Chicago", "Central"}, {"America/Denver", "Mountain"},
+	{"America/Phoenix", "Arizona"}, {"America/Los_Angeles", "Pacific"}, {"America/Anchorage", "Alaska"}, {"Pacific/Honolulu", "Hawaii"},
+}
+
+func validZone(z string) bool {
+	return slices.ContainsFunc(zones, func(p [2]string) bool { return p[0] == z })
+}
+
+func (a *App) render(w http.ResponseWriter, code int, page string, v view) {
+	v.A, v.Themes, v.Ideas, v.Zones, v.EndDate = a, pilot.Themes, pilot.RitualIdeas, zones, a.Pilot.End
+	today := max(a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02"), a.Pilot.Start)
+	v.NightsLeft = max(0, pilot.DaysBetween(today, a.Pilot.End)+1)
+	var b bytes.Buffer
+	if err := pages[page].Execute(&b, v); err != nil {
+		slog.Error("render", "page", page, "err", err)
+		http.Error(w, "Something went wrong on our side. Try again in a minute.", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	b.WriteTo(w)
+}
+
+func (a *App) fail(w http.ResponseWriter, err error) {
+	slog.Error("request", "err", err)
+	a.render(w, 500, "message", view{Title: "That didn't save", Light: "dim", NoIndex: true,
+		Note: "Something went wrong on our side. Go back and try once more. Your texts are not affected."})
+}
+
+func (a *App) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /{$}", a.landing)
+	m.HandleFunc("GET /join", a.joinForm)
+	m.HandleFunc("POST /join", a.join)
+	m.HandleFunc("GET /joined", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "joined", view{Title: "Check your texts", Light: "dim", NoIndex: true})
+	})
+	m.HandleFunc("GET /privacy", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "privacy", view{Title: "Privacy", Light: "lamp"})
+	})
+	m.HandleFunc("GET /terms", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "terms", view{Title: "Text message terms", Light: "lamp"})
+	})
+	m.HandleFunc("GET /n/{tok}", a.link(a.nightPage))
+	m.HandleFunc("POST /n/{tok}", a.link(a.nightAct))
+	m.HandleFunc("POST /n/{tok}/morning", a.link(a.morningSave))
+	m.HandleFunc("GET /n/{tok}/week", a.link(a.weekPage))
+	m.HandleFunc("POST /n/{tok}/week", a.link(a.weekSave))
+	m.HandleFunc("GET /n/{tok}/settings", a.link(a.settingsPage))
+	m.HandleFunc("POST /n/{tok}/settings", a.link(a.settingsSave))
+	m.HandleFunc("GET /audio/{id}", a.audio)
+	m.HandleFunc("POST /sms/in", a.smsIn)
+	m.HandleFunc("POST /sms/status", a.smsStatus)
+	m.HandleFunc("GET /admin", a.admin)
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.St.Ping(); err != nil {
+			http.Error(w, "database", 503)
+			return
+		}
+		w.Write([]byte("ok\n"))
+	})
+	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("User-agent: *\nDisallow: /n/\nDisallow: /admin\n"))
+	})
+	st, _ := fs.Sub(files, "static")
+	fsrv := http.StripPrefix("/static/", http.FileServerFS(st))
+	m.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		fsrv.ServeHTTP(w, r)
+	})
+	if a.Dev {
+		a.devRoutes(m)
+	}
+	return a.wrap(http.NewCrossOriginProtection().Handler(m))
+}
+
+func (a *App) wrap(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hd := w.Header()
+		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("Referrer-Policy", "no-referrer") // links carry a token
+		if !a.Dev {
+			hd.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if strings.HasPrefix(r.URL.Path, "/n/") || r.URL.Path == "/admin" {
+			hd.Set("Cache-Control", "no-store")
+			hd.Set("X-Robots-Tag", "noindex")
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		h.ServeHTTP(w, r)
+	})
+}
+
+// ---- landing and signup ----
+
+var badSource = regexp.MustCompile(`[^a-z0-9_-]+`)
+
+func source(s string) string {
+	s = badSource.ReplaceAllString(strings.ToLower(s), "")
+	if len(s) > 24 {
+		s = s[:24]
+	}
+	if s == "" {
+		return "direct"
+	}
+	return s
+}
+
+func (a *App) landing(w http.ResponseWriter, r *http.Request) {
+	src := source(r.URL.Query().Get("src"))
+	a.countSource(src, "visit")
+	c, _ := pilot.ClipByID("breathing-a")
+	a.render(w, 200, "landing", view{Title: "One minute to unwind", Light: "lamp", Data: src, Clip: c, Note: a.closed()})
+}
+
+// countSource keeps made-up ?src= values from filling the table.
+func (a *App) countSource(src, event string) {
+	cs, _ := a.St.Counts()
+	seen := map[string]bool{}
+	for _, c := range cs {
+		seen[c.A] = true
+	}
+	if !seen[src] && len(seen) >= 50 {
+		src = "other"
+	}
+	a.St.Count(src, event)
+}
+
+// closed returns why signup is closed, or "".
+func (a *App) closed() string {
+	if a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02") > a.Pilot.EnrollClose {
+		return "Signup for the January pilot has closed. Thank you for your interest."
+	}
+	ps, err := a.St.Participants()
+	if err == nil && len(ps) >= a.Pilot.Cap {
+		return "Every place in this round is taken. We open more after the first week of feedback, so check back soon."
+	}
+	return ""
+}
+
+type joinData struct {
+	Src, Phone     string
+	Overrun, Base  int
+	Adult, Consent bool
+}
+
+func (a *App) joinView(p pilot.Participant, d joinData, msg string) view {
+	return view{Title: "Join the pilot", Light: "lamp", P: p, Data: d, Err: msg, Note: a.closed()}
+}
+
+func (a *App) joinForm(w http.ResponseWriter, r *http.Request) {
+	p := pilot.Participant{Evening: "22:00", PhoneDown: "22:00", QuietStart: "23:00", QuietEnd: "07:00", Morning: "08:00",
+		Ritual: pilot.RitualIdeas[0].Text}
+	for _, t := range pilot.Themes {
+		p.Themes = append(p.Themes, t.ID)
+	}
+	a.render(w, 200, "join", a.joinView(p, joinData{Src: source(r.URL.Query().Get("src")), Overrun: -1, Base: -1}, ""))
+}
+
+func nightsField(r *http.Request, name string) int {
+	n, err := strconv.Atoi(r.PostFormValue(name))
+	if err != nil || n < 0 || n > 7 {
+		return -1
+	}
+	return n
+}
+
+// readPrefs copies the fields shared by signup and settings.
+func readPrefs(r *http.Request, p *pilot.Participant) error {
+	p.TZ = r.PostFormValue("tz")
+	p.Evening, p.QuietStart, p.QuietEnd = r.PostFormValue("evening"), r.PostFormValue("quiet_start"), r.PostFormValue("quiet_end")
+	p.MorningOn = r.PostFormValue("morning_on") == "1"
+	p.Morning = r.PostFormValue("morning")
+	p.Path = r.PostFormValue("path")
+	if !slices.Contains([]string{"mine", "guide", "surprise", ""}, p.Path) {
+		p.Path = ""
+	}
+	p.Ritual = ritual(r)
+	p.Themes = nil
+	for _, t := range pilot.Themes {
+		if slices.Contains(r.PostForm["themes"], t.ID) {
+			p.Themes = append(p.Themes, t.ID)
+		}
+	}
+	if !validZone(p.TZ) {
+		return errors.New("Choose your time zone.")
+	}
+	return pilot.CheckTimes(*p)
+}
+
+// ritual reads the chosen idea or the person's own words.
+func ritual(r *http.Request) string {
+	s := r.PostFormValue("ritual")
+	if s == "own" || s == "" {
+		s = r.PostFormValue("ritual_own")
+	}
+	s = strings.TrimSpace(strings.TrimSuffix(strings.Join(strings.Fields(s), " "), "."))
+	if u := []rune(s); len(u) > 60 {
+		s = string(u[:60])
+	}
+	return s
+}
+
+func (a *App) clientIP(r *http.Request) string {
+	if a.TrustProx {
+		// The last entry is the one our own proxy added.
+		if x := strings.Split(r.Header.Get("X-Forwarded-For"), ","); x[len(x)-1] != "" {
+			return strings.TrimSpace(x[len(x)-1])
+		}
+	}
+	h, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return h
+}
+
+func (a *App) join(w http.ResponseWriter, r *http.Request) {
+	now := a.Now()
+	if r.PostFormValue("website") != "" { // a field only bots fill in
+		http.Redirect(w, r, "/joined", 303)
+		return
+	}
+	p := pilot.Participant{ID: store.NewID(), CreatedAt: now, Source: source(r.PostFormValue("src")), Week1: -1, Status: pilot.Pending}
+	d := joinData{Src: p.Source, Phone: r.PostFormValue("phone"), Overrun: nightsField(r, "overrun"), Base: nightsField(r, "baseline"),
+		Adult: r.PostFormValue("adult") == "1", Consent: r.PostFormValue("consent") == "1"}
+	p.Baseline, p.PhoneDown = d.Base, r.PostFormValue("phone_down")
+	err := readPrefs(r, &p)
+	phone := sms.Normalize(d.Phone)
+	_, pdErr := pilot.Clock(p.PhoneDown)
+	msg := ""
+	switch {
+	case a.closed() != "":
+		msg = a.closed()
+	case !d.Adult:
+		msg = "The pilot is for US adults. Check the box to confirm you're 18 or older and in the US."
+	case pdErr != nil:
+		msg = "Enter the time you'd like to put your phone down."
+	case d.Overrun < 0 || d.Base < 0:
+		msg = "Answer both questions about the last seven nights."
+	case err != nil:
+		msg = err.Error()
+	case phone == "":
+		msg = "Enter a 10-digit US mobile number."
+	case !d.Consent:
+		msg = "Check the text message box so we can send your evening text."
+	}
+	if msg != "" {
+		a.render(w, 422, "join", a.joinView(p, d, msg))
+		return
+	}
+	if d.Overrun < 3 {
+		a.countSource(p.Source, "ineligible")
+		a.render(w, 200, "message", view{Title: "You may not need this", Light: "lamp", NoIndex: true,
+			Note: "This pilot is for people who stay on their phones past their stopping time on three or more nights a week. Sounds like you already manage most nights. We haven't kept your number or your answers."})
+		return
+	}
+	// A confirmation text costs money and lands on someone's phone, so signups
+	// are limited by address, by number and overall.
+	if !a.limits.ok("ip:"+a.clientIP(r), 6, time.Hour, now) || !a.limits.ok("all", 60, 24*time.Hour, now) {
+		a.render(w, 429, "join", a.joinView(p, d, "Too many signups from here right now. Try again in an hour."))
+		return
+	}
+	if err := a.enroll(r.Context(), p, phone, now); err != nil {
+		a.fail(w, err)
+		return
+	}
+	// The same page whether or not the number was known, so the form can't be
+	// used to find out who takes part.
+	http.Redirect(w, r, "/joined", 303)
+}
+
+func (a *App) enroll(ctx context.Context, p pilot.Participant, phone string, now time.Time) error {
+	a.mu.Lock()
+	id, err := a.St.IDByPhone(phone)
+	if err == nil {
+		old, err := a.St.Participant(id)
+		if err == nil && old.Status != pilot.Pending {
+			a.mu.Unlock()
+			return nil // already taking part, or opted out: change nothing, send nothing
+		}
+		if err := a.St.Delete(id); err != nil {
+			a.mu.Unlock()
+			return err
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		a.mu.Unlock()
+		return err
+	}
+	err = a.St.SaveParticipant(p)
+	if err == nil {
+		var morning time.Time
+		if p.MorningOn {
+			morning = now
+		}
+		err = a.St.AddContact(p.ID, phone, consentVersion, now, morning)
+	}
+	a.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if !a.limits.ok("phone:"+phone, 2, 24*time.Hour, now) {
+		return nil
+	}
+	// Detached from the request, so closing the tab doesn't cancel the text.
+	ctx = context.WithoutCancel(ctx)
+	a.send(ctx, p.ID, "", "confirm", "The Goodnight Minute: Reply YES to get one text each evening at the time you chose, through "+
+		prettyDate(a.Pilot.End)+". Msg & data rates may apply. Reply HELP for help, STOP to opt out.")
+	return nil
+}
+
+func prettyDate(d string) string { t, _ := time.Parse("2006-01-02", d); return t.Format("Jan 2") }
+
+// ---- pages opened from a text ----
+
+type linkCtx struct {
+	tok string
+	t   store.Token
+	p   pilot.Participant
+	n   pilot.Night // empty for settings links
+}
+
+func (a *App) link(h func(http.ResponseWriter, *http.Request, linkCtx)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c := linkCtx{tok: r.PathValue("tok")}
+		var err error
+		if c.t, err = a.St.Token(c.tok, a.Now()); err == nil {
+			if c.p, err = a.St.Participant(c.t.ParticipantID); err == nil && c.t.NightID != "" {
+				c.n, err = a.St.Night(c.t.NightID)
+			}
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			a.render(w, 404, "message", view{Title: "This link has expired", Light: "dim", NoIndex: true,
+				Note: "Links work for one night only. Text SETTINGS to our number to change your times, or wait for your next evening text."})
+			return
+		}
+		if err != nil {
+			a.fail(w, err)
+			return
+		}
+		h(w, r, c)
+	}
+}
+
+func (c linkCtx) view(title, light string) view {
+	return view{Title: title, Light: light, Tok: c.tok, P: c.p, N: c.n, NoIndex: true}
+}
+
+type choice struct{ Key, Label, Detail string }
+
+func (a *App) nightPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	if c.t.Kind == "settings" {
+		http.Redirect(w, r, "/n/"+c.tok+"/settings", 303)
+		return
+	}
+	if c.t.Kind == "morning" {
+		a.morningPage(w, r, c)
+		return
+	}
+	hist, err := a.St.Nights(c.p.ID)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	before := slices.DeleteFunc(slices.Clone(hist), func(n pilot.Night) bool { return n.ID == c.n.ID })
+	switch q := r.URL.Query(); q.Get("go") {
+	case "mine":
+		v := c.view("My ritual", "dim")
+		v.Data = pilot.JournalPrompt(c.n.Date)
+		a.render(w, 200, "mine", v)
+	case "guide", "surprise":
+		v := c.view("Guide me", "dim")
+		v.Clip = pilot.GuideClip(c.n.Date, before)
+		if q.Get("go") == "surprise" {
+			v.Title, v.Clip = "Surprise me", pilot.SurpriseClip(c.p, c.n.Date, before)
+		}
+		var heard []pilot.Clip
+		for _, cl := range pilot.Clips {
+			if cl.ID != v.Clip.ID && slices.ContainsFunc(before, func(n pilot.Night) bool { return n.Clip == cl.ID }) {
+				heard = append(heard, cl)
+			}
+		}
+		if pick, ok := pilot.ClipByID(q.Get("clip")); ok {
+			v.Clip, heard = pick, nil
+		}
+		v.Data = map[string]any{"Heard": heard, "Path": q.Get("go")}
+		a.render(w, 200, "guide", v)
+	case "goodnight":
+		a.render(w, 200, "goodnight", c.view("Goodnight", "dark"))
+	default:
+		if q.Get("go") == "" && (!c.n.StartedAt.IsZero() || !c.n.SkippedAt.IsZero()) {
+			a.render(w, 200, "goodnight", c.view("Goodnight", "dark"))
+			return
+		}
+		all := map[string]choice{
+			"mine":     {"mine", "My ritual", "Name one thing to do once the phone is down"},
+			"guide":    {"guide", "Guide me", "One minute of audio: " + strings.ToLower(pilot.ThemeName(pilot.WeekTheme(c.n.Date)))},
+			"surprise": {"surprise", "Surprise me", "One minute, picked for you"},
+		}
+		if c.p.Ritual != "" {
+			all["mine"] = choice{"mine", "My ritual", strings.ToUpper(c.p.Ritual[:1]) + c.p.Ritual[1:]}
+		}
+		var cs []choice
+		for _, k := range pilot.Order(c.p, before) {
+			cs = append(cs, all[k])
+		}
+		first := ""
+		if len(hist) > 0 {
+			first = hist[0].Date
+		}
+		v := c.view("Tonight", "dim")
+		v.Data = map[string]any{"Choices": cs, "Saved": c.p.Path != "",
+			// People without morning texts would otherwise never see the weekly question.
+			"Week":   !c.p.MorningOn && pilot.WeekDue(c.p, first, c.n.Date),
+			"Ending": pilot.DaysBetween(c.n.Date, a.Pilot.End) <= 6}
+		a.render(w, 200, "tonight", v)
+	}
+}
+
+func (a *App) nightAct(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	if c.t.NightID == "" {
+		http.Error(w, "not a nightly link", 400)
+		return
+	}
+	now, act := a.Now(), r.PostFormValue("action")
+	path, clip := r.PostFormValue("path"), r.PostFormValue("clip")
+	if _, ok := pilot.ClipByID(clip); !ok {
+		clip = ""
+	}
+	if act == "start" {
+		if path == "mine" && ritual(r) == "" {
+			v := c.view("My ritual", "dim")
+			v.Data, v.Err = pilot.JournalPrompt(c.n.Date), "Write a few words for your ritual, or pick one from the list."
+			a.render(w, 422, "mine", v)
+			return
+		}
+		if path != "mine" && (clip == "" || (path != "guide" && path != "surprise")) {
+			http.Error(w, "unknown ritual", 400)
+			return
+		}
+	}
+	err := a.engage(c.p.ID, c.n.ID, func(n *pilot.Night, p *pilot.Participant) {
+		switch act {
+		case "start":
+			if n.StartedAt.IsZero() {
+				n.StartedAt = now
+			}
+			n.Path, n.Clip, n.SkippedAt = path, clip, time.Time{}
+			if p.Path == "" {
+				p.Path = path // the first choice becomes the saved preference
+			}
+			if path == "mine" {
+				n.Clip = ""
+				p.Ritual = ritual(r)
+			}
+		case "done":
+			n.DoneAt = now
+		case "skip":
+			if n.StartedAt.IsZero() {
+				n.SkippedAt = now
+			}
+		}
+	})
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	if act == "pause" {
+		if err := a.pause(c.p.ID, 3); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	if r.Header.Get("X-Quiet") != "" { // sent by the page's script
+		w.WriteHeader(204)
+		return
+	}
+	http.Redirect(w, r, "/n/"+c.tok+"?go=goodnight", 303)
+}
+
+func (a *App) audio(w http.ResponseWriter, r *http.Request) {
+	c, ok := pilot.ClipByID(strings.TrimSuffix(r.PathValue("id"), ".mp3"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if a.AudioDir != "" {
+		if f, err := os.Open(filepath.Join(a.AudioDir, c.ID+".mp3")); err == nil {
+			defer f.Close()
+			if st, err := f.Stat(); err == nil {
+				http.ServeContent(w, r, "", st.ModTime(), f)
+				return
+			}
+		}
+	}
+	b, _ := files.ReadFile("audio/placeholder.mp3")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+}
+
+// MissingAudio lists recordings that still play the placeholder sound.
+func (a *App) MissingAudio() (out []string) {
+	for _, c := range pilot.Clips {
+		if a.AudioDir != "" {
+			if _, err := os.Stat(filepath.Join(a.AudioDir, c.ID+".mp3")); err == nil {
+				continue
+			}
+		}
+		out = append(out, c.ID+".mp3")
+	}
+	return
+}
+
+// ---- morning ----
+
+func (a *App) morningPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	if r.URL.Query().Get("go") == "thanks" {
+		a.render(w, 200, "thanks", c.view("Thanks", "day"))
+		return
+	}
+	a.render(w, 200, "morning", c.view("Last night", "day"))
+}
+
+func oneOf(r *http.Request, name string, vals ...string) string {
+	if v := r.PostFormValue(name); slices.Contains(vals, v) {
+		return v
+	}
+	return ""
+}
+
+func (a *App) morningSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	down := oneOf(r, "phone_down", "yes", "no", "already", "skipped")
+	if down == "" || c.t.Kind != "morning" {
+		v := c.view("Last night", "day")
+		v.Err = "Pick one answer to the first question."
+		a.render(w, 422, "morning", v)
+		return
+	}
+	err := a.engage(c.p.ID, c.n.ID, func(n *pilot.Night, _ *pilot.Participant) {
+		n.PhoneDown, n.AnsweredAt = down, a.Now()
+		n.Tried = oneOf(r, "tried", "yes", "no")
+		n.Felt = oneOf(r, "felt", "better", "same", "worse")
+		n.Concern = oneOf(r, "concern", "pressure", "unwanted", "scrolling")
+	})
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	to := "?go=thanks"
+	if ns, _ := a.St.Nights(c.p.ID); len(ns) > 0 && pilot.WeekDue(c.p, ns[0].Date, c.n.Date) {
+		to = "/week"
+	}
+	http.Redirect(w, r, "/n/"+c.tok+to, 303)
+}
+
+func (a *App) weekPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	a.render(w, 200, "week", c.view("Your week", c.light()))
+}
+
+func (c linkCtx) light() string {
+	if c.t.Kind == "morning" {
+		return "day"
+	}
+	return "dim"
+}
+
+func (a *App) weekSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	n := nightsField(r, "week1")
+	if n < 0 {
+		v := c.view("Your week", c.light())
+		v.Err = "Pick a number from 0 to 7."
+		a.render(w, 422, "week", v)
+		return
+	}
+	if err := a.update(c.p.ID, func(p *pilot.Participant) {
+		if p.Week1 < 0 {
+			p.Week1 = n
+		}
+	}); err != nil {
+		a.fail(w, err)
+		return
+	}
+	to := "?go=thanks"
+	if c.t.Kind != "morning" {
+		to = "?go=menu"
+	}
+	http.Redirect(w, r, "/n/"+c.tok+to, 303)
+}
+
+// ---- settings ----
+
+func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	v := c.view("Settings", "dim")
+	v.Note = map[string]string{"saved": "Saved.", "paused": "Paused.", "resumed": "Resumed.",
+		"stopped": "Stopped."}[r.URL.Query().Get("ok")]
+	if v.Note == "Saved." || v.Note == "Resumed." {
+		v.Note += " " + a.firstText(c.p)
+	}
+	a.render(w, 200, "settings", v)
+}
+
+func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
+	back := func(q string) { http.Redirect(w, r, "/n/"+c.tok+"/settings?ok="+q, 303) }
+	var err error
+	switch r.PostFormValue("action") {
+	case "pause":
+		n, _ := strconv.Atoi(r.PostFormValue("nights"))
+		if n < 0 || n > 31 {
+			n = 0
+		}
+		if err = a.pause(c.p.ID, n); err == nil {
+			back("paused")
+		}
+	case "resume":
+		// After STOP the carrier blocks us until the person texts START.
+		if c.p.Status != pilot.Stopped {
+			err = a.resume(c.p.ID)
+		}
+		if err == nil {
+			back("resumed")
+		}
+	case "stop":
+		a.stop(c.p.ID)
+		back("stopped")
+	case "delete":
+		if r.PostFormValue("sure") != "1" {
+			v := c.view("Settings", "dim")
+			v.Err = "Check the box to confirm you want everything deleted."
+			a.render(w, 422, "settings", v)
+			return
+		}
+		a.mu.Lock()
+		err = a.St.Delete(c.p.ID)
+		a.mu.Unlock()
+		if err == nil {
+			a.render(w, 200, "message", view{Title: "Everything is deleted", Light: "dim", NoIndex: true,
+				Note: "Your number, settings and history are gone from our records. Goodnight."})
+		}
+	default:
+		next := c.p
+		if perr := readPrefs(r, &next); perr != nil {
+			v := c.view("Settings", "dim")
+			v.P, v.Err = next, perr.Error()
+			a.render(w, 422, "settings", v)
+			return
+		}
+		now := a.Now()
+		err = a.update(c.p.ID, func(p *pilot.Participant) {
+			p.TZ, p.Evening, p.QuietStart, p.QuietEnd = next.TZ, next.Evening, next.QuietStart, next.QuietEnd
+			p.MorningOn, p.Morning, p.Path, p.Ritual, p.Themes = next.MorningOn, next.Morning, next.Path, next.Ritual, next.Themes
+			p.EligibleAt = now
+		})
+		if err == nil && next.MorningOn != c.p.MorningOn {
+			t := now
+			if !next.MorningOn {
+				t = time.Time{}
+			}
+			err = a.St.SetMorningConsent(c.p.ID, t)
+		}
+		if err == nil {
+			back("saved")
+		}
+	}
+	if err != nil {
+		a.fail(w, err)
+	}
+}
+
+// ---- Twilio webhooks ----
+
+func (a *App) fromTwilio(w http.ResponseWriter, r *http.Request) bool {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", 400)
+		return false
+	}
+	if !sms.Valid(a.AuthToken, a.PublicURL+r.URL.RequestURI(), r.PostForm, r.Header.Get("X-Twilio-Signature")) || a.AuthToken == "" {
+		http.Error(w, "bad signature", 403)
+		return false
+	}
+	return true
+}
+
+func (a *App) smsIn(w http.ResponseWriter, r *http.Request) {
+	if !a.fromTwilio(w, r) {
+		return
+	}
+	reply := a.Inbound(r.PostForm.Get("From"), r.PostForm.Get("Body"), r.PostForm.Get("OptOutType"))
+	w.Header().Set("Content-Type", "text/xml")
+	var b bytes.Buffer
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><Response>`)
+	if reply != "" {
+		b.WriteString("<Message>")
+		template.HTMLEscape(&b, []byte(reply))
+		b.WriteString("</Message>")
+	}
+	b.WriteString("</Response>")
+	b.WriteTo(w)
+}
+
+func (a *App) smsStatus(w http.ResponseWriter, r *http.Request) {
+	if !a.fromTwilio(w, r) {
+		return
+	}
+	a.Delivery(r.URL.Query().Get("m"), r.PostForm.Get("MessageStatus"), r.PostForm.Get("ErrorCode"))
+	w.WriteHeader(204)
+}
