@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"goodnight/internal/pilot"
@@ -25,7 +24,8 @@ type Options struct {
 	Price     string
 	AuthToken string // Twilio token, for checking webhooks
 	AdminPass string
-	AudioDir  string
+	Hosts     string // named in the privacy notice, e.g. "Vercel and Neon"
+	CronKey   string // lets a scheduler call /cron/tick
 	TrustProx bool
 	Dev       bool
 }
@@ -36,15 +36,13 @@ type App struct {
 	SMS sms.Sender
 	Now func() time.Time
 
-	mu     sync.Mutex // guards read-then-write on participants and nights
-	limits limiter
-	dev    *Phone
+	dev *Phone
 }
 
 const consentVersion = "2026-12-29"
 
 func New(o Options, st *store.Store, s sms.Sender) *App {
-	return &App{Options: o, St: st, SMS: s, Now: time.Now, limits: limiter{m: map[string][]time.Time{}}}
+	return &App{Options: o, St: st, SMS: s, Now: time.Now}
 }
 
 // Run ticks until ctx ends.
@@ -77,9 +75,8 @@ func (a *App) Tick(ctx context.Context) {
 		}
 		return
 	}
-	a.mu.Lock()
-	out, err := a.plan(now)
-	a.mu.Unlock()
+	var out []outgoing
+	err := a.St.Locked(func() (err error) { out, err = a.plan(now); return })
 	if err != nil {
 		slog.Error("plan", "err", err)
 	}
@@ -192,6 +189,9 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 
 // send records the message, then sends it once. It never retries.
 func (a *App) send(ctx context.Context, pid, nightID, kind, body string) string {
+	if a.SMS == nil {
+		return "failed"
+	}
 	phone, err := a.St.Phone(pid)
 	if err != nil {
 		slog.Error("contact", "err", err)
@@ -243,14 +243,14 @@ func (a *App) Delivery(msgID, status, code string) {
 }
 
 func (a *App) update(id string, f func(*pilot.Participant)) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	p, err := a.St.Participant(id)
-	if err != nil {
-		return err
-	}
-	f(&p)
-	return a.St.SaveParticipant(p)
+	return a.St.Locked(func() error {
+		p, err := a.St.Participant(id)
+		if err != nil {
+			return err
+		}
+		f(&p)
+		return a.St.SaveParticipant(p)
+	})
 }
 
 func (a *App) stop(id string) {
@@ -287,30 +287,30 @@ func (a *App) pause(id string, nights int) error {
 // engage notes that someone responded to an invitation, which clears any
 // count of ignored ones.
 func (a *App) engage(pid, nightID string, f func(*pilot.Night, *pilot.Participant)) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	p, err := a.St.Participant(pid)
-	if err != nil {
-		return err
-	}
-	n, err := a.St.Night(nightID)
-	if err != nil {
-		return err
-	}
-	if n.EngagedAt.IsZero() {
-		n.EngagedAt = a.Now()
-	}
-	p.Ignored = 0
-	if p.Status == pilot.Resting {
-		p.Status, p.PauseUntil = pilot.Active, ""
-	}
-	if f != nil {
-		f(&n, &p)
-	}
-	if err := a.St.SaveNightActivity(n); err != nil {
-		return err
-	}
-	return a.St.SaveParticipant(p)
+	return a.St.Locked(func() error {
+		p, err := a.St.Participant(pid)
+		if err != nil {
+			return err
+		}
+		n, err := a.St.Night(nightID)
+		if err != nil {
+			return err
+		}
+		if n.EngagedAt.IsZero() {
+			n.EngagedAt = a.Now()
+		}
+		p.Ignored = 0
+		if p.Status == pilot.Resting {
+			p.Status, p.PauseUntil = pilot.Active, ""
+		}
+		if f != nil {
+			f(&n, &p)
+		}
+		if err := a.St.SaveNightActivity(n); err != nil {
+			return err
+		}
+		return a.St.SaveParticipant(p)
+	})
 }
 
 func (a *App) settingsLink(pid string) (string, error) {
@@ -418,7 +418,7 @@ func (a *App) Inbound(phone, body, optOut string) string {
 		}
 	}
 	// Two at most per day, so two auto-responders can't talk all night.
-	if !a.limits.ok("auto:"+id, 2, 24*time.Hour, a.Now()) {
+	if !a.St.Allow("auto:"+id, 2, 24*time.Hour, a.Now()) {
 		return ""
 	}
 	return "This number isn't monitored. Text SETTINGS, PAUSE, HELP or STOP, or email " + a.Support + ". In a crisis, call or text 988."
@@ -438,30 +438,4 @@ func (a *App) firstText(p pilot.Participant) string {
 		}
 	}
 	return fmt.Sprintf("Your next text comes %s at %s.", when, at.Format("3:04 PM"))
-}
-
-// limiter is a small sliding-window counter, kept in memory.
-type limiter struct {
-	mu sync.Mutex
-	m  map[string][]time.Time
-}
-
-func (l *limiter) ok(key string, max int, per time.Duration, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.m) > 10000 {
-		l.m = map[string][]time.Time{}
-	}
-	keep := l.m[key][:0]
-	for _, t := range l.m[key] {
-		if now.Sub(t) < per {
-			keep = append(keep, t)
-		}
-	}
-	if len(keep) >= max {
-		l.m[key] = keep
-		return false
-	}
-	l.m[key] = append(keep, now)
-	return true
 }

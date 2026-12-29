@@ -1,7 +1,7 @@
-// Package store keeps phone numbers and activity in two separate SQLite files.
-// contacts.db knows phone numbers (encrypted) and consent. activity.db knows
-// what happened, under a random ID. Neither is useful for contacting or
-// identifying anyone without the other.
+// Package store keeps phone numbers and activity apart: two SQLite files, or
+// two schemas in Postgres. The contacts side knows phone numbers (encrypted)
+// and consent. The activity side knows what happened, under a random ID.
+// Neither is useful for contacting or identifying anyone without the other.
 package store
 
 import (
@@ -13,25 +13,67 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"goodnight/internal/pilot"
 
+	_ "github.com/lib/pq"
 	_ "github.com/mattn/go-sqlite3"
 )
 
 var ErrNotFound = errors.New("not found")
 
+// db wraps a connection pool so the same queries run on both databases.
+type db struct {
+	*sql.DB
+	pg bool
+}
+
+// q adapts a query: numbered placeholders for Postgres, and the contacts table
+// in a schema of its own.
+func (d db) q(s string) string {
+	if !d.pg {
+		return s
+	}
+	s = strings.ReplaceAll(s, "{contacts}", "vault.contacts")
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if r == '?' {
+			n++
+			b.WriteString("$" + strconv.Itoa(n))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func (d db) Exec(s string, a ...any) (sql.Result, error) { return d.DB.Exec(d.q(plain(d, s)), a...) }
+func (d db) Query(s string, a ...any) (*sql.Rows, error) { return d.DB.Query(d.q(plain(d, s)), a...) }
+func (d db) QueryRow(s string, a ...any) *sql.Row        { return d.DB.QueryRow(d.q(plain(d, s)), a...) }
+
+func plain(d db, s string) string {
+	if d.pg {
+		return s
+	}
+	return strings.ReplaceAll(s, "{contacts}", "contacts")
+}
+
 type Store struct {
-	contacts, activity *sql.DB
+	contacts, activity db
+	mu                 sync.Mutex
 	aead               cipher.AEAD
 	hashKey            []byte
 }
 
 const contactsSchema = `
-CREATE TABLE IF NOT EXISTS contacts (
+CREATE TABLE IF NOT EXISTS {contacts} (
   id TEXT PRIMARY KEY,
   phone_enc BLOB NOT NULL,
   phone_hash TEXT NOT NULL UNIQUE,
@@ -62,10 +104,10 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, participant_id TEXT NOT NULL, night_id TEXT, kind TEXT, status TEXT, error TEXT, at INTEGER
 );
 CREATE TABLE IF NOT EXISTS counts (source TEXT, event TEXT, n INTEGER, PRIMARY KEY (source, event));
+CREATE TABLE IF NOT EXISTS limits (key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 `
 
-// Open creates or opens both databases. key is 32 random bytes.
-func Open(dir string, key []byte) (*Store, error) {
+func newStore(key []byte) (*Store, error) {
 	if len(key) != 32 {
 		return nil, errors.New("the data key must be 32 bytes")
 	}
@@ -79,27 +121,113 @@ func Open(dir string, key []byte) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{hashKey: sub("lookup")}
-	if s.aead, err = cipher.NewGCM(block); err != nil {
+	s.aead, err = cipher.NewGCM(block)
+	return s, err
+}
+
+// Open creates or opens two SQLite files in dir. key is 32 random bytes.
+func Open(dir string, key []byte) (*Store, error) {
+	s, err := newStore(key)
+	if err != nil {
 		return nil, err
 	}
-	open := func(name, schema string) (*sql.DB, error) {
+	open := func(name, schema string) (db, error) {
 		// secure_delete overwrites removed rows, so "deleted" means deleted.
-		db, err := sql.Open("sqlite3", "file:"+filepath.Join(dir, name)+
+		raw, err := sql.Open("sqlite3", "file:"+filepath.Join(dir, name)+
 			"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=FULL&_secure_delete=on")
 		if err != nil {
-			return nil, err
+			return db{}, err
 		}
-		db.SetMaxOpenConns(1)
-		_, err = db.Exec(schema)
-		return db, err
+		raw.SetMaxOpenConns(1)
+		d := db{DB: raw}
+		_, err = d.Exec(schema)
+		return d, err
 	}
 	if s.contacts, err = open("contacts.db", contactsSchema); err != nil {
 		return nil, err
 	}
-	if s.activity, err = open("activity.db", activitySchema); err != nil {
+	s.activity, err = open("activity.db", activitySchema)
+	return s, err
+}
+
+// lockID names the one advisory lock this program takes.
+const lockID = 7341902251
+
+// OpenPostgres connects to Postgres and creates the tables if needed.
+func OpenPostgres(dsn string, key []byte) (*Store, error) {
+	s, err := newStore(key)
+	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	u, err := url.Parse(dsn)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return nil, errors.New("DATABASE_URL must start with postgres://") // never print it: it holds a password
+	}
+	v := u.Query()
+	v.Set("binary_parameters", "yes") // one round trip a query, so a transaction pooler is fine too
+	v.Del("channel_binding")          // the driver doesn't know this setting
+	u.RawQuery = v.Encode()
+	raw, err := sql.Open("postgres", u.String())
+	if err != nil {
+		return nil, errors.New("can't use DATABASE_URL")
+	}
+	raw.SetMaxOpenConns(5)
+	raw.SetConnMaxIdleTime(time.Minute)
+	d := db{raw, true}
+	s.contacts, s.activity = d, d
+	tx, err := raw.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	// Several copies can start at once; only one creates the tables.
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, lockID); err != nil {
+		return nil, err
+	}
+	ddl := strings.NewReplacer("INTEGER", "BIGINT", "BLOB", "BYTEA").Replace(contactsSchema + activitySchema)
+	for _, stmt := range strings.Split("CREATE SCHEMA IF NOT EXISTS vault;"+ddl, ";") {
+		if strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		if _, err := tx.Exec(d.q(stmt)); err != nil {
+			return nil, err
+		}
+	}
+	return s, tx.Commit()
+}
+
+// Locked runs f while no other copy of the program is inside Locked. Reading a
+// participant and writing it back must happen here.
+func (s *Store) Locked(f func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.activity.pg {
+		return f()
+	}
+	tx, err := s.activity.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // releases the lock
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, lockID); err != nil {
+		return err
+	}
+	return f()
+}
+
+// Allow counts one use of key and reports whether it is within max uses per
+// window. Keys are hashed, because some hold an address or a phone number.
+func (s *Store) Allow(key string, max int, per time.Duration, now time.Time) bool {
+	h := s.phoneHash("limit:" + key)
+	if _, err := s.activity.Exec(`DELETE FROM limits WHERE key_hash=? AND at<=?`, h, now.Add(-per).Unix()); err != nil {
+		return false
+	}
+	var n int
+	if err := s.activity.QueryRow(`SELECT COUNT(*) FROM limits WHERE key_hash=?`, h).Scan(&n); err != nil || n >= max {
+		return false
+	}
+	_, err := s.activity.Exec(`INSERT INTO limits VALUES (?,?)`, h, now.Unix())
+	return err == nil
 }
 
 func (s *Store) Close() { s.contacts.Close(); s.activity.Close() }
@@ -148,19 +276,19 @@ func (s *Store) AddContact(id, phone, consentVersion string, sms, morning time.T
 	nonce := make([]byte, s.aead.NonceSize())
 	rand.Read(nonce)
 	enc := s.aead.Seal(nonce, nonce, []byte(phone), []byte(id))
-	_, err := s.contacts.Exec(`INSERT INTO contacts VALUES (?,?,?,?,?,?)`,
+	_, err := s.contacts.Exec(`INSERT INTO {contacts} VALUES (?,?,?,?,?,?)`,
 		id, enc, s.phoneHash(phone), consentVersion, unix(sms), unix(morning))
 	return err
 }
 
 func (s *Store) SetMorningConsent(id string, t time.Time) error {
-	_, err := s.contacts.Exec(`UPDATE contacts SET morning_consent_at=? WHERE id=?`, unix(t), id)
+	_, err := s.contacts.Exec(`UPDATE {contacts} SET morning_consent_at=? WHERE id=?`, unix(t), id)
 	return err
 }
 
 func (s *Store) Phone(id string) (string, error) {
 	var enc []byte
-	err := s.contacts.QueryRow(`SELECT phone_enc FROM contacts WHERE id=?`, id).Scan(&enc)
+	err := s.contacts.QueryRow(`SELECT phone_enc FROM {contacts} WHERE id=?`, id).Scan(&enc)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -177,7 +305,7 @@ func (s *Store) Phone(id string) (string, error) {
 
 func (s *Store) IDByPhone(phone string) (string, error) {
 	var id string
-	err := s.contacts.QueryRow(`SELECT id FROM contacts WHERE phone_hash=?`, s.phoneHash(phone)).Scan(&id)
+	err := s.contacts.QueryRow(`SELECT id FROM {contacts} WHERE phone_hash=?`, s.phoneHash(phone)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -188,6 +316,22 @@ func (s *Store) IDByPhone(phone string) (string, error) {
 
 const pCols = `id,created_at,confirmed_at,source,tz,evening,quiet_start,quiet_end,path,ritual,themes,
 morning_on,morning,phone_down,baseline,week1,status,pause_until,ignored,eligible_at`
+
+// pSet copies every column of a conflicting insert.
+var pSet = func() string {
+	var out []string
+	for _, c := range strings.Split(strings.ReplaceAll(pCols, "\n", ""), ",")[1:] {
+		out = append(out, c+"=excluded."+c)
+	}
+	return strings.Join(out, ",")
+}()
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 type scanner interface{ Scan(...any) error }
 
@@ -208,10 +352,10 @@ func scanP(r scanner) (p pilot.Participant, err error) {
 
 // SaveParticipant inserts or fully updates a participant.
 func (s *Store) SaveParticipant(p pilot.Participant) error {
-	_, err := s.activity.Exec(`INSERT OR REPLACE INTO participants (`+pCols+`)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := s.activity.Exec(`INSERT INTO participants (`+pCols+`)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET `+pSet,
 		p.ID, unix(p.CreatedAt), unix(p.ConfirmedAt), p.Source, p.TZ, p.Evening, p.QuietStart, p.QuietEnd, p.Path, p.Ritual,
-		strings.Join(p.Themes, ","), p.MorningOn, p.Morning, p.PhoneDown, p.Baseline, p.Week1, p.Status, p.PauseUntil,
+		strings.Join(p.Themes, ","), flag(p.MorningOn), p.Morning, p.PhoneDown, p.Baseline, p.Week1, string(p.Status), p.PauseUntil,
 		p.Ignored, unix(p.EligibleAt))
 	return err
 }
@@ -239,7 +383,7 @@ func (s *Store) Participants() ([]pilot.Participant, error) {
 
 // Delete erases a person from both databases.
 func (s *Store) Delete(id string) error {
-	if _, err := s.contacts.Exec(`DELETE FROM contacts WHERE id=?`, id); err != nil {
+	if _, err := s.contacts.Exec(`DELETE FROM {contacts} WHERE id=?`, id); err != nil {
 		return err
 	}
 	for _, q := range []string{
@@ -255,15 +399,18 @@ func (s *Store) Delete(id string) error {
 // Purge removes everything that could identify someone after the pilot. What
 // remains is structured activity under random IDs that no longer map to anyone.
 func (s *Store) Purge() error {
-	if _, err := s.contacts.Exec(`DELETE FROM contacts`); err != nil {
+	if _, err := s.contacts.Exec(`DELETE FROM {contacts}`); err != nil {
 		return err
 	}
-	for _, q := range []string{`DELETE FROM tokens`,
+	for _, q := range []string{`DELETE FROM tokens`, `DELETE FROM limits`,
 		`DELETE FROM participants WHERE status='pending'`,
 		`UPDATE participants SET ritual='', tz='', status='stopped' WHERE ritual<>'' OR tz<>'' OR status<>'stopped'`} {
 		if _, err := s.activity.Exec(q); err != nil {
 			return err
 		}
+	}
+	if s.activity.pg {
+		return nil
 	}
 	// Empty the write-ahead logs too, so no copy lingers there.
 	s.contacts.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
@@ -291,8 +438,8 @@ func scanN(r scanner) (n pilot.Night, err error) {
 // ClaimNight records an invitation before it is sent. It returns false when
 // that night already has one, which is what makes a double text impossible.
 func (s *Store) ClaimNight(n pilot.Night) (bool, error) {
-	r, err := s.activity.Exec(`INSERT OR IGNORE INTO nights (id,participant_id,date,gentle,sent_at,send_status)
-VALUES (?,?,?,?,?,?)`, n.ID, n.ParticipantID, n.Date, n.Gentle, unix(n.SentAt), "sending")
+	r, err := s.activity.Exec(`INSERT INTO nights (id,participant_id,date,gentle,sent_at,send_status)
+VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING`, n.ID, n.ParticipantID, n.Date, flag(n.Gentle), unix(n.SentAt), "sending")
 	if err != nil {
 		return false, err
 	}
@@ -331,7 +478,7 @@ func (s *Store) Night(id string) (pilot.Night, error) {
 // Nights returns one participant's nights, oldest first. An empty id returns
 // everyone's.
 func (s *Store) Nights(pid string) ([]pilot.Night, error) {
-	rows, err := s.activity.Query(`SELECT `+nCols+` FROM nights WHERE participant_id=? OR ?='' ORDER BY date`, pid, pid)
+	rows, err := s.activity.Query(`SELECT `+nCols+` FROM nights WHERE participant_id=? OR CAST(? AS TEXT)='' ORDER BY date`, pid, pid)
 	if err != nil {
 		return nil, err
 	}
@@ -377,6 +524,7 @@ func (s *Store) Token(raw string, now time.Time) (t Token, err error) {
 
 func (s *Store) DropExpiredTokens(now time.Time) {
 	s.activity.Exec(`DELETE FROM tokens WHERE expires_at<?`, unix(now))
+	s.activity.Exec(`DELETE FROM limits WHERE at<?`, unix(now.Add(-24*time.Hour)))
 }
 
 // ---- messages and counters ----
@@ -418,7 +566,7 @@ func (s *Store) MessageTally() ([]Tally, error) {
 }
 
 func (s *Store) Count(source, event string) {
-	s.activity.Exec(`INSERT INTO counts VALUES (?,?,1) ON CONFLICT(source,event) DO UPDATE SET n=n+1`, source, event)
+	s.activity.Exec(`INSERT INTO counts VALUES (?,?,1) ON CONFLICT(source,event) DO UPDATE SET n=counts.n+1`, source, event)
 }
 
 func (s *Store) Counts() ([]Tally, error) {

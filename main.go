@@ -33,6 +33,24 @@ func env(k, def string) string {
 	return def
 }
 
+func unset(keys []string) (out []string) {
+	for _, k := range keys {
+		if env(k, "") == "" {
+			out = append(out, k)
+		}
+	}
+	return
+}
+
+// explain answers every request with what is still missing, so a first deploy
+// shows a to-do list instead of a crash page. It names settings, never values.
+func explain(addr string, err error) error {
+	slog.Error("not set up yet", "err", err)
+	return http.ListenAndServe(addr, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "The Goodnight Minute isn't set up yet.\n\n"+err.Error(), http.StatusServiceUnavailable)
+	}))
+}
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "goodnight:", err)
@@ -60,7 +78,16 @@ func run() error {
 		PublicURL: strings.TrimRight(env("PUBLIC_URL", ""), "/"),
 		Operator:  env("OPERATOR_NAME", ""), Support: env("SUPPORT_EMAIL", ""), Number: env("DISPLAY_NUMBER", ""),
 		Price: env("PRICE", "$9.99"), AuthToken: env("TWILIO_AUTH_TOKEN", ""), AdminPass: env("ADMIN_PASSWORD", ""),
-		AudioDir: env("AUDIO_DIR", "audio"), TrustProx: env("TRUST_PROXY", "") == "1", Dev: *dev,
+		TrustProx: env("TRUST_PROXY", "") == "1", CronKey: env("CRON_SECRET", ""), Dev: *dev,
+	}
+	// Vercel runs the program only while it answers requests and keeps no files,
+	// so there the schedule in vercel.json does the ticking and Postgres the storing.
+	vercel := env("VERCEL", "") != ""
+	if vercel {
+		o.TrustProx, o.Hosts = true, "Vercel and Neon"
+		if h := env("VERCEL_PROJECT_PRODUCTION_URL", ""); h != "" && o.PublicURL == "" {
+			o.PublicURL = "https://" + h
+		}
 	}
 	for _, d := range []string{o.Pilot.Start, o.Pilot.End, o.Pilot.EnrollClose, o.Pilot.PurgeOn} {
 		if _, err := time.Parse("2006-01-02", d); err != nil {
@@ -90,15 +117,25 @@ func run() error {
 		}
 		defer os.RemoveAll(dir)
 	} else {
-		var missing []string
-		for _, k := range []string{"PUBLIC_URL", "OPERATOR_NAME", "SUPPORT_EMAIL", "DISPLAY_NUMBER", "ADMIN_PASSWORD",
-			"DATA_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"} {
-			if env(k, "") == "" {
-				missing = append(missing, k)
-			}
+		need := []string{"OPERATOR_NAME", "SUPPORT_EMAIL", "ADMIN_PASSWORD", "DATA_KEY"}
+		if o.PublicURL == "" {
+			need = append(need, "PUBLIC_URL")
 		}
-		if len(missing) > 0 {
-			return fmt.Errorf("set these first: %s\n(to try it without any of them, run with -dev)", strings.Join(missing, ", "))
+		if vercel {
+			need = append(need, "DATABASE_URL", "CRON_SECRET")
+		}
+		// Texting can come later: until all of it is set, the site is up with
+		// signup closed, which is what a number reviewer needs to see.
+		texting := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "DISPLAY_NUMBER"}
+		if n := unset(texting); len(n) > 0 && len(n) < len(texting) {
+			need = append(need, n...)
+		}
+		if missing := unset(need); len(missing) > 0 {
+			err := fmt.Errorf("set these first: %s\n(to try it without any of them, run with -dev)", strings.Join(missing, ", "))
+			if vercel {
+				return explain(addr, err)
+			}
+			return err
 		}
 		if u, err := url.Parse(o.PublicURL); err != nil || u.Scheme != "https" || u.Host == "" {
 			return errors.New("PUBLIC_URL must start with https://")
@@ -112,14 +149,28 @@ func run() error {
 		if key, err = hex.DecodeString(env("DATA_KEY", "")); err != nil || len(key) != 32 {
 			return errors.New("DATA_KEY must be 64 hex characters; make one with -new-key")
 		}
-		sender = &sms.Twilio{AccountSID: env("TWILIO_ACCOUNT_SID", ""), AuthToken: o.AuthToken,
-			From: env("TWILIO_FROM", ""), PublicURL: o.PublicURL}
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
+		if o.CronKey != "" && len(o.CronKey) < 16 {
+			return errors.New("CRON_SECRET must be at least 16 characters")
+		}
+		if len(unset(texting)) == 0 {
+			sender = &sms.Twilio{AccountSID: env("TWILIO_ACCOUNT_SID", ""), AuthToken: o.AuthToken,
+				From: env("TWILIO_FROM", ""), PublicURL: o.PublicURL}
+		} else {
+			slog.Warn("texting isn't set up, so signup stays closed")
+		}
+		if env("DATABASE_URL", "") == "" {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return err
+			}
 		}
 	}
 
-	st, err := store.Open(dir, key)
+	var st *store.Store
+	if dsn := env("DATABASE_URL", ""); dsn != "" && !*dev {
+		st, err = store.OpenPostgres(dsn, key)
+	} else {
+		st, err = store.Open(dir, key)
+	}
 	if err != nil {
 		return err
 	}
@@ -135,13 +186,17 @@ func run() error {
 		a.UseDevPhone(app.NewPhone(start))
 	}
 	if m := a.MissingAudio(); len(m) > 0 {
-		slog.Warn("these recordings are missing, so a placeholder sound plays", "dir", o.AudioDir, "files", m)
+		slog.Warn("these recordings are missing, so a placeholder sound plays", "files", m)
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	done := make(chan struct{})
-	go func() { a.Run(ctx); close(done) }()
+	if vercel {
+		close(done)
+	} else {
+		go func() { a.Run(ctx); close(done) }()
+	}
 	srv := &http.Server{Addr: addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout: 20 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {

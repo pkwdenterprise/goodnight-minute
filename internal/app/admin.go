@@ -217,7 +217,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	_, pass, _ := r.BasicAuth()
 	got, want := sha256.Sum256([]byte(pass)), sha256.Sum256([]byte(a.AdminPass))
 	if a.AdminPass == "" || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-		if pass != "" && !a.limits.ok("admin", 20, 60e9, a.Now()) {
+		if pass != "" && !a.St.Allow("admin", 20, 60e9, a.Now()) {
 			http.Error(w, "Too many attempts. Wait a minute.", 429)
 			return
 		}

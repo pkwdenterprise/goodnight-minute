@@ -2,10 +2,10 @@
 
 Eight one-minute recordings. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
 
-- Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in the `audio/` folder.
+- Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in `internal/app/audio/`.
 - Start each line at the time shown, because the same times drive the on-screen words. Leave the gaps silent.
 - Speak slower and quieter than feels natural. Keep the phone or mic a hand's width away.
-- Restart nothing: the server picks up new files as soon as they are in place.
+- Commit and deploy: the recordings are built into the program.
 
 ## Its own pace (`breathing-a.mp3`)
 

@@ -4,13 +4,13 @@
 <div class="prose">
 <h2>What we keep</h2>
 <p>Your mobile number, encrypted, with the date you agreed to be texted. Your time zone, text times, quiet hours and ritual choices. When texts were sent and whether they arrived. Which ritual you started, and the answers you choose to give.</p>
-<p>Your number sits in a different database from your activity. The two are linked only by a random code.</p>
+<p>Your number is stored separately from your activity. The two are linked only by a random code.</p>
 <h2>What we don't keep</h2>
 <p>Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access. Other text replies you send, beyond acting on them.</p>
 <h2>AI</h2>
 <p>None is used in this pilot. Suggestions follow a few fixed rules, and every line you hear or read was written in advance.</p>
 <h2>Who else handles it</h2>
-<p>Twilio delivers the texts and keeps its own delivery records. We don't sell or share your information, and we don't share your number or your text consent with anyone for marketing. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
+<p>Twilio delivers the texts and keeps its own delivery records. {{if .A.Hosts}}{{.A.Hosts}} run the site and database for us.{{end}} We don't sell or share your information, and we don't share your number or your text consent with anyone for marketing. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
 <h2>When it goes</h2>
 <p>Text DELETE at any time, or use Settings. If you never confirm your number, we delete it after two days. After the pilot ends on {{day .EndDate}}, numbers and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
 <h2>Questions</h2>

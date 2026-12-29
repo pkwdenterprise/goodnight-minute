@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -11,7 +13,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -130,6 +131,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /sms/in", a.smsIn)
 	m.HandleFunc("POST /sms/status", a.smsStatus)
 	m.HandleFunc("GET /admin", a.admin)
+	m.HandleFunc("GET /cron/tick", a.cron)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.St.Ping(); err != nil {
 			http.Error(w, "database", 503)
@@ -170,6 +172,18 @@ func (a *App) wrap(h http.Handler) http.Handler {
 	})
 }
 
+// cron runs one tick for hosts that have no always-on process.
+func (a *App) cron(w http.ResponseWriter, r *http.Request) {
+	got, want := sha256.Sum256([]byte(r.Header.Get("Authorization"))), sha256.Sum256([]byte("Bearer "+a.CronKey))
+	if a.CronKey == "" || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		http.Error(w, "not allowed", 401)
+		return
+	}
+	a.Tick(context.WithoutCancel(r.Context()))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write([]byte("ok\n"))
+}
+
 // ---- landing and signup ----
 
 var badSource = regexp.MustCompile(`[^a-z0-9_-]+`)
@@ -207,6 +221,9 @@ func (a *App) countSource(src, event string) {
 
 // closed returns why signup is closed, or "".
 func (a *App) closed() string {
+	if a.SMS == nil {
+		return "Signup isn't open yet. Check back soon."
+	}
 	if a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02") > a.Pilot.EnrollClose {
 		return "Signup for the January pilot has closed. Thank you for your interest."
 	}
@@ -333,7 +350,7 @@ func (a *App) join(w http.ResponseWriter, r *http.Request) {
 	}
 	// A confirmation text costs money and lands on someone's phone, so signups
 	// are limited by address, by number and overall.
-	if !a.limits.ok("ip:"+a.clientIP(r), 6, time.Hour, now) || !a.limits.ok("all", 60, 24*time.Hour, now) {
+	if !a.St.Allow("ip:"+a.clientIP(r), 6, time.Hour, now) || !a.St.Allow("all", 60, 24*time.Hour, now) {
 		a.render(w, 429, "join", a.joinView(p, d, "Too many signups from here right now. Try again in an hour."))
 		return
 	}
@@ -347,35 +364,34 @@ func (a *App) join(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) enroll(ctx context.Context, p pilot.Participant, phone string, now time.Time) error {
-	a.mu.Lock()
-	id, err := a.St.IDByPhone(phone)
-	if err == nil {
-		old, err := a.St.Participant(id)
-		if err == nil && old.Status != pilot.Pending {
-			a.mu.Unlock()
-			return nil // already taking part, or opted out: change nothing, send nothing
-		}
-		if err := a.St.Delete(id); err != nil {
-			a.mu.Unlock()
+	known := false
+	err := a.St.Locked(func() error {
+		id, err := a.St.IDByPhone(phone)
+		if err == nil {
+			old, err := a.St.Participant(id)
+			if err == nil && old.Status != pilot.Pending {
+				known = true
+				return nil // already taking part, or opted out: change nothing, send nothing
+			}
+			if err := a.St.Delete(id); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		a.mu.Unlock()
-		return err
-	}
-	err = a.St.SaveParticipant(p)
-	if err == nil {
+		if err := a.St.SaveParticipant(p); err != nil {
+			return err
+		}
 		var morning time.Time
 		if p.MorningOn {
 			morning = now
 		}
-		err = a.St.AddContact(p.ID, phone, consentVersion, now, morning)
-	}
-	a.mu.Unlock()
-	if err != nil {
+		return a.St.AddContact(p.ID, phone, consentVersion, now, morning)
+	})
+	if err != nil || known {
 		return err
 	}
-	if !a.limits.ok("phone:"+phone, 2, 24*time.Hour, now) {
+	if !a.St.Allow("phone:"+phone, 2, 24*time.Hour, now) {
 		return nil
 	}
 	// Detached from the request, so closing the tab doesn't cancel the text.
@@ -562,28 +578,19 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	if a.AudioDir != "" {
-		if f, err := os.Open(filepath.Join(a.AudioDir, c.ID+".mp3")); err == nil {
-			defer f.Close()
-			if st, err := f.Stat(); err == nil {
-				http.ServeContent(w, r, "", st.ModTime(), f)
-				return
-			}
-		}
+	b, err := files.ReadFile("audio/" + c.ID + ".mp3")
+	if err != nil {
+		b, _ = files.ReadFile("audio/placeholder.mp3")
 	}
-	b, _ := files.ReadFile("audio/placeholder.mp3")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }
 
 // MissingAudio lists recordings that still play the placeholder sound.
 func (a *App) MissingAudio() (out []string) {
 	for _, c := range pilot.Clips {
-		if a.AudioDir != "" {
-			if _, err := os.Stat(filepath.Join(a.AudioDir, c.ID+".mp3")); err == nil {
-				continue
-			}
+		if _, err := fs.Stat(files, "audio/"+c.ID+".mp3"); err != nil {
+			out = append(out, c.ID+".mp3")
 		}
-		out = append(out, c.ID+".mp3")
 	}
 	return
 }
@@ -706,9 +713,7 @@ func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 			a.render(w, 422, "settings", v)
 			return
 		}
-		a.mu.Lock()
-		err = a.St.Delete(c.p.ID)
-		a.mu.Unlock()
+		err = a.St.Locked(func() error { return a.St.Delete(c.p.ID) })
 		if err == nil {
 			a.render(w, 200, "message", view{Title: "Everything is deleted", Light: "dim", NoIndex: true,
 				Note: "Your number, settings and history are gone from our records. Goodnight."})

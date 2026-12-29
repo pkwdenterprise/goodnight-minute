@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,7 +33,22 @@ type rig struct {
 func newRig(t *testing.T, start string) *rig {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(dir, make([]byte, 32))
+	var st *store.Store
+	var err error
+	if dsn := os.Getenv("TEST_DATABASE_URL"); dsn != "" {
+		// Each test starts from nothing, so only ever point this at a scratch database.
+		raw, e := sql.Open("postgres", dsn)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = raw.Exec(`DROP SCHEMA IF EXISTS vault CASCADE; DROP TABLE IF EXISTS participants, nights, tokens, messages, counts, limits`); e != nil {
+			t.Fatal(e)
+		}
+		raw.Close()
+		st, err = store.OpenPostgres(dsn, make([]byte, 32))
+	} else {
+		st, err = store.Open(dir, make([]byte, 32))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,5 +452,82 @@ func TestTwilioRequest(t *testing.T) {
 	code = 503
 	if _, err := tw.Send(context.Background(), phone, "hi", "m1"); err != sms.ErrUnknown {
 		t.Fatal(err)
+	}
+}
+
+func TestCron(t *testing.T) {
+	r := newRig(t, "2027-01-02 21:55")
+	r.start()
+	call := func(auth string) int {
+		q, _ := http.NewRequest("GET", r.srv.URL+"/cron/tick", nil)
+		q.Header.Set("Authorization", auth)
+		res, err := http.DefaultClient.Do(q)
+		if err != nil {
+			t.Error(err)
+			return 0
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if c := call("Bearer "); c != 401 { // no secret set: closed to everyone
+		t.Fatal(c)
+	}
+	r.a.CronKey = "0123456789abcdef"
+	r.ph.advance(10 * time.Minute)
+	before := len(r.ph.Texts())
+	if c := call("Bearer wrong"); c != 401 || len(r.ph.Texts()) != before {
+		t.Fatal(c)
+	}
+	// Schedulers can deliver twice, even at once. Only one text may go out.
+	done := make(chan int)
+	for range 6 {
+		go func() { done <- call("Bearer 0123456789abcdef") }()
+	}
+	for range 6 {
+		if c := <-done; c != 200 {
+			t.Error(c)
+		}
+	}
+	if n := len(r.ph.Texts()) - before; n != 1 {
+		t.Fatal("texts", n)
+	}
+}
+
+func TestTwoCopiesSendOneText(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("needs Postgres")
+	}
+	r := newRig(t, "2027-01-02 21:55")
+	r.start()
+	st2, err := store.OpenPostgres(dsn, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	b := New(r.a.Options, st2, nil)
+	b.UseDevPhone(r.ph)
+	r.ph.advance(10 * time.Minute)
+	before := len(r.ph.Texts())
+	done := make(chan bool)
+	for _, a := range []*App{r.a, b, r.a, b} {
+		go func() { a.Tick(context.Background()); done <- true }()
+	}
+	for range 4 {
+		<-done
+	}
+	if n := len(r.ph.Texts()) - before; n != 1 {
+		t.Fatal("texts", n)
+	}
+}
+
+func TestSiteBeforeTexting(t *testing.T) {
+	r := newRig(t, "2027-01-02 12:00")
+	r.a.SMS = nil
+	if c, b := r.get("/"); c != 200 || !strings.Contains(b, "open yet. Check back soon") {
+		t.Fatal(c)
+	}
+	if c, _ := r.post("/join", form()); c != 422 {
+		t.Fatal(c)
 	}
 }

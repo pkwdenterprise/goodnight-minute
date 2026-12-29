@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "go",
+  "build": {
+    "env": {
+      "CGO_ENABLED": "0"
+    }
+  },
+  "schedules": {
+    "send-texts": {
+      "schedule": "*/15 * * * *",
+      "path": "/cron/tick",
+      "requestMethod": "GET"
+    }
+  }
+}
