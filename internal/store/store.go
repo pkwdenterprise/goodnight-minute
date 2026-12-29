@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -22,7 +23,7 @@ import (
 
 	"goodnight/internal/pilot"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 	_ "github.com/mattn/go-sqlite3"
 )
 
@@ -159,9 +160,11 @@ func OpenPostgres(dsn string, key []byte) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Neon can also show the address as a psql command. Accept that too.
+	dsn = strings.Trim(strings.TrimSpace(strings.TrimPrefix(dsn, "psql")), `"'`)
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return nil, errors.New("DATABASE_URL must start with postgres://") // never print it: it holds a password
+		return nil, errors.New("DATABASE_URL must be an address that starts with postgresql://") // never print it: it holds a password
 	}
 	v := u.Query()
 	v.Set("binary_parameters", "yes") // one round trip a query, so a transaction pooler is fine too
@@ -175,14 +178,39 @@ func OpenPostgres(dsn string, key []byte) (*Store, error) {
 	raw.SetConnMaxIdleTime(time.Minute)
 	d := db{raw, true}
 	s.contacts, s.activity = d, d
-	tx, err := raw.Begin()
+	if err := s.migrate(d); err != nil {
+		raw.Close()
+		return nil, publicErr(err)
+	}
+	return s, nil
+}
+
+// publicErr logs the full database error and returns one that is safe to show
+// on a web page: no host, user or password.
+func publicErr(err error) error {
+	slog.Error("database", "err", err)
+	var pe *pq.Error
+	if !errors.As(err, &pe) {
+		return errors.New("DATABASE_URL: can't reach the database. Check that the whole address was copied")
+	}
+	switch pe.Code {
+	case "28P01", "28000":
+		return errors.New("DATABASE_URL: the database refused the user name or password. Copy the address again with the password shown, not hidden by stars")
+	case "3D000":
+		return errors.New("DATABASE_URL: that database name doesn't exist")
+	}
+	return errors.New("DATABASE_URL: the database answered with error " + string(pe.Code))
+}
+
+func (s *Store) migrate(d db) error {
+	tx, err := d.DB.Begin()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer tx.Rollback()
 	// Several copies can start at once; only one creates the tables.
 	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, lockID); err != nil {
-		return nil, err
+		return err
 	}
 	ddl := strings.NewReplacer("INTEGER", "BIGINT", "BLOB", "BYTEA").Replace(contactsSchema + activitySchema)
 	for _, stmt := range strings.Split("CREATE SCHEMA IF NOT EXISTS vault;"+ddl, ";") {
@@ -190,10 +218,10 @@ func OpenPostgres(dsn string, key []byte) (*Store, error) {
 			continue
 		}
 		if _, err := tx.Exec(d.q(stmt)); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return s, tx.Commit()
+	return tx.Commit()
 }
 
 // Locked runs f while no other copy of the program is inside Locked. Reading a

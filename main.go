@@ -27,7 +27,8 @@ import (
 )
 
 func env(k, def string) string {
-	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+	// Values pasted into a dashboard often bring their quotes along.
+	if v := strings.TrimSpace(strings.Trim(strings.TrimSpace(os.Getenv(k)), `"'`)); v != "" {
 		return v
 	}
 	return def
@@ -43,7 +44,8 @@ func unset(keys []string) (out []string) {
 }
 
 // explain answers every request with what is still missing, so a first deploy
-// shows a to-do list instead of a crash page. It names settings, never values.
+// shows a to-do list instead of a crash page. Errors that reach here must name
+// settings, never values, because anyone can open the page.
 func explain(addr string, err error) error {
 	slog.Error("not set up yet", "err", err)
 	return http.ListenAndServe(addr, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -53,6 +55,9 @@ func explain(addr string, err error) error {
 
 func main() {
 	if err := run(); err != nil {
+		if env("VERCEL", "") != "" {
+			err = explain(":"+env("PORT", "8080"), err)
+		}
 		fmt.Fprintln(os.Stderr, "goodnight:", err)
 		os.Exit(1)
 	}
@@ -131,11 +136,7 @@ func run() error {
 			need = append(need, n...)
 		}
 		if missing := unset(need); len(missing) > 0 {
-			err := fmt.Errorf("set these first: %s\n(to try it without any of them, run with -dev)", strings.Join(missing, ", "))
-			if vercel {
-				return explain(addr, err)
-			}
-			return err
+			return fmt.Errorf("set these first: %s\n(to try it without any of them, run with -dev)", strings.Join(missing, ", "))
 		}
 		if u, err := url.Parse(o.PublicURL); err != nil || u.Scheme != "https" || u.Host == "" {
 			return errors.New("PUBLIC_URL must start with https://")
@@ -147,7 +148,7 @@ func run() error {
 			return errors.New("ADMIN_PASSWORD must be at least 12 characters")
 		}
 		if key, err = hex.DecodeString(env("DATA_KEY", "")); err != nil || len(key) != 32 {
-			return errors.New("DATA_KEY must be 64 hex characters; make one with -new-key")
+			return errors.New("DATA_KEY must be exactly 64 characters, using only 0-9 and a-f, as openssl rand -hex 32 prints it")
 		}
 		if o.CronKey != "" && len(o.CronKey) < 16 {
 			return errors.New("CRON_SECRET must be at least 16 characters")
