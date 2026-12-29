@@ -18,7 +18,7 @@
 <table><caption>Morning answers</caption>
 <tr><th>Yes</th><th>No</th><th>Already off</th><th>Skipped</th><th>Texts sent</th><th>Unanswered</th></tr>
 <tr><td>{{index .Down "yes"}}</td><td>{{index .Down "no"}}</td><td>{{index .Down "already"}}</td><td>{{index .Down "skipped"}}</td><td>{{.MorningsSent}}</td><td>{{.MorningsUnanswered}}</td></tr></table>
-<p>The twenty-minute session for people who can't sleep was started {{.Awake}} {{if eq .Awake 1}}time{{else}}times{{end}}.</p>
+<p>The long session for people who can't sleep was started {{.Awake}} {{if eq .Awake 1}}time{{else}}times{{end}}.</p>
 <table><caption>Where people came from</caption>
 <tr><th>Source</th><th>Page views</th><th>Not eligible</th><th>Confirmed</th><th>First use</th><th>Repeat use</th></tr>
 {{range .Sources}}<tr><td>{{.Name}}</td><td>{{.Visits}}</td><td>{{.Ineligible}}</td><td>{{.Signups}}</td><td>{{.First}}</td><td>{{.Repeat}}</td></tr>{{else}}<tr><td colspan="6">Share {{$.A.PublicURL}}/?src=linkedin to track a source.</td></tr>{{end}}</table>

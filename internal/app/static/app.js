@@ -385,7 +385,7 @@ if (rest) {
     rest.classList.remove("playing");
     cue.classList.remove("on");
     shown = undefined;
-    moon.setAttribute("aria-label", "Start twenty quiet minutes");
+    moon.setAttribute("aria-label", "Start the body scan");
     lock?.release().catch(() => {});
     lock = null;
   };

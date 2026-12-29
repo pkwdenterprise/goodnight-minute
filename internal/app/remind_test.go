@@ -307,7 +307,7 @@ func TestAwakePage(t *testing.T) {
 
 func TestLongAudioComesInPieces(t *testing.T) {
 	r, _, _ := phoneRig(t, "2027-01-02 12:00")
-	whole, _ := files.ReadFile("audio/awake.draft.mp3")
+	whole, _ := files.ReadFile("audio/awake.mp3")
 	if len(whole) < 3<<20 {
 		t.Fatal("no long session", len(whole))
 	}

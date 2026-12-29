@@ -151,6 +151,8 @@ One breath for each part of the body: four seconds in, six seconds out. Say each
 
 ## Can't sleep (`awake.mp3`, 20 minutes)
 
+For the pilot, `awake.mp3` is UC San Diego's body scan, under a licence that forbids commercial use. Replace it before charging anyone, and follow the note in `web.go` to bring back these lines and remove the credit.
+
 Slower and quieter than the others, and quieter still as it goes. The last two minutes are silent. Keep the file under 6 MB (32 kbps mono is enough), and let the ending fade: no goodnight, no sound that could wake anyone.
 
 | Start | Line |

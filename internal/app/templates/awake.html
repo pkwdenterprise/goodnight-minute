@@ -1,10 +1,11 @@
 {{define "main"}}
 <div class="rest" data-src="/audio/{{.Clip.ID}}.mp3" data-cues="{{json .Clip.Cues}}">
 <h1 class="around">Can't sleep? That's all right.</h1>
-<button type="button" aria-label="Start twenty quiet minutes">{{template "zzz"}}</button>
+<button type="button" aria-label="Start the body scan">{{template "zzz"}}</button>
 <p class="cue" aria-hidden="true"></p>
-<p class="around">Tap the moon for a slow, twenty-minute body scan. You don't have to fall asleep, or reach the end.</p>
+<p class="around">Tap the moon for a slow, 23-minute body scan. You don't have to fall asleep, or reach the end.</p>
 <p class="note" role="status"></p>
 <p class="small around"><a href="/">Back</a></p>
+<p class="small around credit">Twenty minute body scan by the UC San Diego Center for Mindfulness, from <a href="https://www.freemindfulness.org/download" rel="noopener">Free Mindfulness</a>. Shared under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" rel="license noopener">CC BY-NC-SA 3.0</a>.</p>
 </div>
 {{end}}

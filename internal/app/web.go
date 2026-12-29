@@ -140,7 +140,13 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /join", a.joinForm)
 	m.HandleFunc("POST /join", a.join)
 	m.HandleFunc("GET /awake", func(w http.ResponseWriter, r *http.Request) {
-		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: pilot.Awake})
+		// Borrowed for the pilot: UC San Diego's recording, credited on the
+		// page, non-commercial use only. Our lines don't match it, so none
+		// are shown. Before charging anyone, replace audio/awake.mp3, pass
+		// pilot.Awake unchanged and drop the credit from awake.html.
+		clip := pilot.Awake
+		clip.Cues = []pilot.Cue{}
+		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: clip})
 	})
 	m.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) {
 		a.St.Count("app", "awake")
