@@ -3,6 +3,7 @@
 <h1>{{.Clip.Title}}</h1>
 <p>{{theme .Clip.Theme}}. One minute, then silence.</p>
 {{template "player" .}}
+{{template "transcript" .}}
 {{if .Data.Heard}}<details class="heard"><summary>Play one you've heard before</summary>
 {{range .Data.Heard}}<p><a href="/n/{{$.Tok}}?go=guide&amp;clip={{.ID}}">{{.Title}}</a></p>{{end}}</details>{{end}}
 <form method="post" action="/n/{{.Tok}}" class="quiet"><button name="action" value="skip">Skip tonight</button></form>

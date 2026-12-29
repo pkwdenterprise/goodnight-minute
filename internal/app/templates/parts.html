@@ -4,7 +4,10 @@
   <p class="cue" aria-hidden="true"></p>
   <p class="player-note" role="status"></p>
 </div>
-<details class="transcript"><summary>Read it instead</summary>
+{{end}}
+
+{{define "transcript"}}
+<details class="transcript" name="more"><summary>Read it instead</summary>
 {{range .Clip.Cues}}<p>{{.Text}}</p>{{end}}
 </details>
 {{end}}

@@ -42,7 +42,8 @@ section{margin-top:3rem}
 /* landing */
 .landing h1{font-size:clamp(2.5rem,11.5vw,3.75rem);line-height:1.04;font-weight:400;letter-spacing:-.025em}
 .landing .try{margin-top:0}
-.landing .try h1{font-size:clamp(2.125rem,9.5vw,3.25rem);line-height:1.08}
+.landing .try h1{font-size:min(9.2vw,3.25rem);line-height:1.1;white-space:nowrap}
+.landing .try h1+p{text-wrap:balance}
 .headline{font-size:clamp(2.125rem,9.5vw,3.25rem);line-height:1.08;font-weight:400;letter-spacing:-.02em}
 .promise{font:400 1.375rem/1.4 Literata,Georgia,serif;margin:1.25rem 0;color:var(--lamp)}
 .how ol{margin:0 0 .875rem;padding-left:1.375rem}
@@ -72,11 +73,15 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 .transcript{margin:0;text-align:center}
 .transcript summary{display:inline-block;list-style:none;font-size:.8125rem;padding:.5rem .75rem}
 .transcript summary::-webkit-details-marker,.about summary::-webkit-details-marker{display:none}
-.about{margin:2rem 0 0;border:solid var(--line);border-width:1px 0}
-.about summary{display:flex;justify-content:space-between;list-style:none;color:var(--ink);font:500 1.25rem/1.4 Literata,Georgia,serif;text-decoration:none;padding:1rem 0}
-.about summary::after{content:"+" / "";color:var(--lamp)}
-.about[open] summary::after{content:"\2212" / ""}
-.about section:first-of-type{margin-top:1rem}
+/* Two links on one line. The summaries are lifted out of the flow, so whichever
+   one opens gets the full width underneath both. */
+.more{position:relative;padding-top:2.75rem}
+.more details{margin:0}
+.more summary{position:absolute;top:0;list-style:none;font-size:.9375rem;line-height:1.5;padding:.625rem .75rem;white-space:nowrap}
+.more .transcript summary{right:calc(50% - .625rem)}
+.more .about summary{left:calc(50% + .625rem)}
+.more details[open] summary{color:var(--lamp)}
+.about section:first-of-type{margin-top:1.25rem}
 .about section:last-of-type{margin-bottom:2rem}
 .landing .offer{margin-top:2rem}
 .transcript p{font-family:Literata,Georgia,serif;font-size:1.125rem}

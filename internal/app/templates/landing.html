@@ -7,7 +7,9 @@
 {{template "player" .}}
 </section>
 
-<details class="about">
+<div class="more">
+{{template "transcript" .}}
+<details class="about" name="more">
 <summary>What's this?</summary>
 <section>
 <h2 class="headline">A small, gentle ritual to end your day.</h2>
@@ -19,7 +21,6 @@
 <h2>Your ritual, your way</h2>
 <p>Some nights it's a minute of quiet audio. Other nights it's two pages of a book, or a line in a notebook. Do whatever helps you let go of the day.</p>
 </section>
-
 
 <section class="how">
 <h2>How it works</h2>
@@ -36,6 +37,7 @@
 </figure>
 </section>
 </details>
+</div>
 
 <section class="offer">
 <p>Free through {{day .EndDate}}, with no card and no app. {{if lt .NightsLeft 31}}That's {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}} if you join today. {{end}}After that it's planned at {{.A.Price}} a month, only if you choose to sign up.</p>
