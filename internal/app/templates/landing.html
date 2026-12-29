@@ -36,14 +36,14 @@
 <h2>How it works</h2>
 <ol>
 <li>Pick a time that suits your evening.</li>
-<li>We send one quiet text when it's time to unwind.</li>
+<li>Your phone gives you one quiet reminder when it's time to unwind.</li>
 <li>Take your minute, then put the phone down for the night.</li>
 </ol>
 <p>Skip a night or stop whenever you like. If you go quiet, so do we.</p>
 <p>It's for US adults who stay on their phones past their stopping time three or more nights a week.</p>
 <figure class="text-sample">
-<div class="bubble">The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. <u>{{.A.PublicURL}}/n/…</u> Reply STOP to opt out.</div>
-<figcaption>What the evening text looks like.</figcaption>
+<div class="bubble"><b>Ready to wind down?</b><br>Your minute is here when you want it.</div>
+<figcaption>What the reminder says.</figcaption>
 </figure>
 </section>
 </details>
@@ -51,12 +51,12 @@
 
 <section class="offer">
 <p>Free through {{day .EndDate}}, no card needed. {{if lt .NightsLeft 31}}That's {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}} if you join today. {{end}}After that it's planned at {{.A.Price}} a month, only if you choose to sign up.</p>
-{{if .Note}}<p class="closed">{{.Note}}</p>
+{{if .Member}}<a class="button" href="/me">Reminder settings</a>
+{{else if .Note}}<p class="closed">{{.Note}}</p>
 {{if .A.Waitlist}}<a class="button" href="mailto:{{.A.Support}}?subject=Tell%20me%20when%20The%20Goodnight%20Minute%20opens">Email me when it opens</a>{{end}}
-{{if .A.Preview}}<p class="hint"><a href="/join">See the signup form</a></p>{{end}}
-{{else}}<a class="button" href="/join?src={{.Data}}">Start my evening ritual</a>{{end}}
+{{else}}<a class="button" href="/remind?src={{.Data}}">Remind me each evening</a>{{end}}
 </section>
-<section class="install" hidden>
+<section class="install"{{if .Member}} data-member data-key="{{.A.PushKey}}"{{end}} hidden>
 <p class="quiet"><button type="button">Add it to your home screen</button></p>
 <p class="install-how" role="status" hidden>Tap your browser's Share button, then choose Add to Home Screen.</p>
 </section>

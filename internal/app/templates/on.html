@@ -1,0 +1,10 @@
+{{define "main"}}
+<div class="middle">
+<h1>{{if .Err}}Almost there{{else}}Reminders are on{{end}}</h1>
+{{template "error" .}}
+{{if not .Err}}<p class="lede">{{.Note}}</p>
+<p>We just sent you a test notification. Didn't see it? Look in your phone's notification settings for Goodnight, and check whether a Focus or Do Not Disturb is on.</p>{{end}}
+<p><a class="button" href="/">Back to the lamp</a></p>
+<p class="small"><a href="/me">Change times, pause or stop</a></p>
+</div>
+{{end}}

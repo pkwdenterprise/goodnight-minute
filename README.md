@@ -1,6 +1,10 @@
 # The Goodnight Minute
 
-One evening text, one minute, then a phone-free night. A single Go program serves the signup page, sends the texts, handles replies and shows the pilot results. It runs on Vercel with a Neon Postgres database, or on any server with a disk using SQLite.
+One evening reminder, one minute, then a phone-free night. A single Go program serves the pages, sends the reminders and shows the pilot results. It runs on Vercel with a Neon Postgres database, or on any server with a disk using SQLite.
+
+**Reminders are app notifications.** People turn them on at `/remind`; no phone number is involved. The messages go through Apple's and Google's push services, encrypted, using a key derived from `DATA_KEY`. On an iPhone, the site has to be added to the home screen first (iOS 16.4 or later).
+
+**Texting is built but switched off.** It turns on when the four Twilio settings are present, with its own signup form at `/join`. The section "Go live" below is about texting; skip steps 1 and 3 without it.
 
 ## Try it
 
@@ -10,7 +14,7 @@ You need Go 1.25 or later and a C compiler (Xcode command line tools on a Mac, `
 go run . -dev
 ```
 
-No accounts or keys are needed and no real texts are sent. Open the signup page it prints, join with any US number, then open `/dev/phone`. That page is a pretend phone: reply YES, press "Skip ahead to the next text", and tap the links. Dev data disappears when you stop the program.
+No accounts or keys are needed and no real texts are sent. Open the signup page it prints, turn on reminders in Chrome, then open `/dev/phone`. That page is a pretend phone: press "Skip ahead to the next text" and tap the links. The text signup at `/join` works there too, with any US number. Dev data disappears when you stop the program.
 
 `go test ./...` runs January day by day against a fake clock. Set `TEST_DATABASE_URL` to run it on Postgres too, but only on a scratch database: it drops the tables.
 
@@ -36,11 +40,11 @@ No accounts or keys are needed and no real texts are sent. Open the signup page 
 | `CRON_SECRET` | Another `openssl rand -hex 32` |
 | `ADMIN_PASSWORD` | At least 12 characters |
 | `OPERATOR_NAME`, `SUPPORT_EMAIL` | Shown on the site |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `DISPLAY_NUMBER` | Later, all four together. Signup opens when they're set |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `DISPLAY_NUMBER` | Only for texting, all four together |
 
 Until the first ones are set, the site shows a list of what's missing. Add `PUBLIC_URL` when you attach your own domain.
 
-A text can arrive up to 15 minutes after the chosen time, or nearly 30 on the free Hobby plan. On Pro, change the schedule in `vercel.json` to `* * * * *` for texts on the minute. Hobby rejects that schedule, doesn't deploy private repositories owned by a GitHub organization, and is for non-commercial use.
+People pick times on the quarter hour, which is when the schedule runs, so reminders arrive on time on the Pro plan. The free Hobby plan can run it late, doesn't deploy private repositories owned by a GitHub organization, and is for non-commercial use. Running every minute would keep the database awake all day and use up Neon's free allowance.
 
 To host it elsewhere, build `deploy/Dockerfile` from the project root and mount a disk at `/data`. Run one copy if you use SQLite.
 
@@ -73,4 +77,5 @@ Encrypted phone numbers and consent dates are stored apart from preferences, del
 - `internal/pilot`: the timing rules, and every script and ritual (`content.go`)
 - `internal/app`: sending, replies, pages, results
 - `internal/store`: the two databases
-- `internal/sms`: Twilio
+- `internal/push`: notifications
+- `internal/sms`: Twilio, for texting later

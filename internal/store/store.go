@@ -41,7 +41,7 @@ func (d db) q(s string) string {
 	if !d.pg {
 		return s
 	}
-	s = strings.ReplaceAll(s, "{contacts}", "vault.contacts")
+	s = strings.NewReplacer("{contacts}", "vault.contacts", "{devices}", "vault.devices").Replace(s)
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
@@ -63,7 +63,7 @@ func plain(d db, s string) string {
 	if d.pg {
 		return s
 	}
-	return strings.ReplaceAll(s, "{contacts}", "contacts")
+	return strings.NewReplacer("{contacts}", "contacts", "{devices}", "devices").Replace(s)
 }
 
 type Store struct {
@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS {contacts} (
   phone_hash TEXT NOT NULL UNIQUE,
   consent_version TEXT NOT NULL,
   sms_consent_at INTEGER NOT NULL,
+  morning_consent_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS {devices} (
+  participant_id TEXT PRIMARY KEY,
+  sub_enc BLOB NOT NULL,
+  endpoint_hash TEXT NOT NULL UNIQUE,
+  consent_version TEXT NOT NULL,
+  consent_at INTEGER NOT NULL,
   morning_consent_at INTEGER NOT NULL DEFAULT 0
 );`
 
@@ -310,7 +318,10 @@ func (s *Store) AddContact(id, phone, consentVersion string, sms, morning time.T
 }
 
 func (s *Store) SetMorningConsent(id string, t time.Time) error {
-	_, err := s.contacts.Exec(`UPDATE {contacts} SET morning_consent_at=? WHERE id=?`, unix(t), id)
+	if _, err := s.contacts.Exec(`UPDATE {contacts} SET morning_consent_at=? WHERE id=?`, unix(t), id); err != nil {
+		return err
+	}
+	_, err := s.contacts.Exec(`UPDATE {devices} SET morning_consent_at=? WHERE participant_id=?`, unix(t), id)
 	return err
 }
 
@@ -338,6 +349,53 @@ func (s *Store) IDByPhone(phone string) (string, error) {
 		return "", ErrNotFound
 	}
 	return id, err
+}
+
+// ---- devices ----
+
+// SetDevice stores where to send one person's notifications. A person has one
+// device, so a renewed subscription replaces the old one. Reaching a device is
+// as good as knowing a phone number, so it is kept and encrypted the same way.
+func (s *Store) SetDevice(id, endpoint string, sub []byte, consentVersion string, consent, morning time.Time) error {
+	nonce := make([]byte, s.aead.NonceSize())
+	rand.Read(nonce)
+	enc := s.aead.Seal(nonce, nonce, sub, []byte(id))
+	h := s.phoneHash("device:" + endpoint)
+	if _, err := s.contacts.Exec(`DELETE FROM {devices} WHERE participant_id=? OR endpoint_hash=?`, id, h); err != nil {
+		return err
+	}
+	_, err := s.contacts.Exec(`INSERT INTO {devices} VALUES (?,?,?,?,?,?)`, id, enc, h, consentVersion, unix(consent), unix(morning))
+	return err
+}
+
+func (s *Store) Device(id string) ([]byte, error) {
+	var enc []byte
+	err := s.contacts.QueryRow(`SELECT sub_enc FROM {devices} WHERE participant_id=?`, id).Scan(&enc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	n := s.aead.NonceSize()
+	if len(enc) < n {
+		return nil, errors.New("corrupt device")
+	}
+	return s.aead.Open(nil, enc[:n], enc[n:], []byte(id))
+}
+
+func (s *Store) IDByDevice(endpoint string) (string, error) {
+	var id string
+	err := s.contacts.QueryRow(`SELECT participant_id FROM {devices} WHERE endpoint_hash=?`, s.phoneHash("device:"+endpoint)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
+func (s *Store) DropDevice(id string) error {
+	_, err := s.contacts.Exec(`DELETE FROM {devices} WHERE participant_id=?`, id)
+	return err
 }
 
 // ---- participants ----
@@ -414,6 +472,9 @@ func (s *Store) Delete(id string) error {
 	if _, err := s.contacts.Exec(`DELETE FROM {contacts} WHERE id=?`, id); err != nil {
 		return err
 	}
+	if err := s.DropDevice(id); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`,
 		`DELETE FROM nights WHERE participant_id=?`, `DELETE FROM participants WHERE id=?`} {
@@ -427,8 +488,10 @@ func (s *Store) Delete(id string) error {
 // Purge removes everything that could identify someone after the pilot. What
 // remains is structured activity under random IDs that no longer map to anyone.
 func (s *Store) Purge() error {
-	if _, err := s.contacts.Exec(`DELETE FROM {contacts}`); err != nil {
-		return err
+	for _, q := range []string{`DELETE FROM {contacts}`, `DELETE FROM {devices}`} {
+		if _, err := s.contacts.Exec(q); err != nil {
+			return err
+		}
 	}
 	for _, q := range []string{`DELETE FROM tokens`, `DELETE FROM limits`,
 		`DELETE FROM participants WHERE status='pending'`,

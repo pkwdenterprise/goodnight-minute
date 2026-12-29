@@ -531,7 +531,7 @@ func TestSiteBeforeTexting(t *testing.T) {
 	if _, b := r.get("/privacy"); !strings.Contains(b, "third parties or affiliates") {
 		t.Fatal("non-sharing statement missing")
 	}
-	if c, b := r.get("/"); c != 200 || !strings.Contains(b, "open yet. Check back soon") {
+	if c, b := r.get("/"); c != 200 || !strings.Contains(b, "Remind me each evening") {
 		t.Fatal(c)
 	}
 	if c, _ := r.post("/join", form()); c != 422 {

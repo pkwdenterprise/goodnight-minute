@@ -10,7 +10,7 @@
 <tr><td>Phone down: median change in nights per week</td><td>{{if .Paired}}<b>{{printf "%+.1f" .MedianGain}}</b> ({{.MedianBase}} before, {{.MedianWeek}} after){{else}}No pairs yet{{end}}</td><td>+2</td><td>If people like the audio but go back to scrolling, change the ending first</td></tr>
 </table>
 <table><caption>Reports to review before expanding</caption>
-<tr><th>Felt like pressure</th><th>Text was unwanted</th><th>Scrolled more</th></tr>
+<tr><th>Felt like pressure</th><th>Reminder was unwanted</th><th>Scrolled more</th></tr>
 <tr><td>{{index .Concerns "pressure"}}</td><td>{{index .Concerns "unwanted"}}</td><td>{{index .Concerns "scrolling"}}</td></tr></table>
 <table><caption>How each ritual felt</caption>
 <tr><th>Ritual</th><th>Nights started</th><th>Better</th><th>Same</th><th>Worse</th></tr>
@@ -21,7 +21,7 @@
 <table><caption>Where people came from</caption>
 <tr><th>Source</th><th>Page views</th><th>Not eligible</th><th>Confirmed</th><th>First use</th><th>Repeat use</th></tr>
 {{range .Sources}}<tr><td>{{.Name}}</td><td>{{.Visits}}</td><td>{{.Ineligible}}</td><td>{{.Signups}}</td><td>{{.First}}</td><td>{{.Repeat}}</td></tr>{{else}}<tr><td colspan="6">Share {{$.A.PublicURL}}/?src=linkedin to track a source.</td></tr>{{end}}</table>
-<table><caption>Texts</caption>
+<table><caption>Reminders sent</caption>
 <tr><th>Kind</th><th>Status</th><th>Error code</th><th>Count</th></tr>
-{{range .Messages}}<tr><td>{{.Kind}}</td><td>{{.Status}}</td><td>{{.Error}}</td><td>{{.N}}</td></tr>{{else}}<tr><td colspan="4">No texts yet.</td></tr>{{end}}</table>
+{{range .Messages}}<tr><td>{{.Kind}}</td><td>{{.Status}}</td><td>{{.Error}}</td><td>{{.N}}</td></tr>{{else}}<tr><td colspan="4">Nothing sent yet.</td></tr>{{end}}</table>
 {{end}}{{end}}

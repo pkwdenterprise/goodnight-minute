@@ -2,16 +2,16 @@
 <h1>Settings</h1>
 {{if .Note}}<p class="saved" role="status">{{.Note}}</p>{{end}}
 {{template "error" .}}
-{{if eq .P.Status "stopped"}}<p class="lede">Your texts are stopped. To start again, text START to {{.A.Number}}.</p>
+{{if and (eq .P.Status "stopped") (not .Push)}}<p class="lede">Your reminders are off. {{if .A.Number}}To start again, text START to {{.A.Number}}.{{else}}To start again, <a href="/remind">turn on reminders</a>.{{end}}</p>
 {{else}}
 {{if eq .P.Status "active"}}
 <section><h2>Take a break</h2>
 <form method="post" class="buttons"><input type="hidden" name="action" value="pause">
 <button name="nights" value="3">Three nights</button><button name="nights" value="7">A week</button><button name="nights" value="0">Until I say so</button></form></section>
 {{else}}
-<section><h2>{{if eq .P.Status "waiting"}}We've gone quiet{{else}}Paused{{end}}</h2>
-<p>{{if .P.PauseUntil}}Texts start again on {{day .P.PauseUntil}}.{{else}}No texts until you turn them back on.{{end}}</p>
-<form method="post"><button class="button" name="action" value="resume">Resume my texts</button></form></section>
+<section><h2>{{if eq .P.Status "waiting"}}We've gone quiet{{else if eq .P.Status "stopped"}}Off{{else}}Paused{{end}}</h2>
+<p>{{if .P.PauseUntil}}Reminders start again on {{day .P.PauseUntil}}.{{else}}No reminders until you turn them back on.{{end}}</p>
+<form method="post"><button class="button" name="action" value="resume">Resume my reminders</button></form></section>
 {{end}}
 <form method="post" class="long">
 {{template "prefs" .}}
@@ -19,7 +19,7 @@
 </form>
 {{end}}
 <section class="leave"><h2>Leave</h2>
-{{if ne .P.Status "stopped"}}<form method="post"><p>Stop all texts. We keep your number and past answers until {{day .A.Pilot.PurgeOn}} at the latest, unless you delete them below.</p><button name="action" value="stop">Stop my texts</button></form>{{end}}
-<form method="post"><label class="row"><input type="checkbox" name="sure" value="1" required><span>Delete my number, settings and history. This can't be undone.</span></label><button name="action" value="delete">Delete everything</button></form>
+{{if ne .P.Status "stopped"}}<form method="post"><p>Stop all reminders. We keep your settings and past answers until {{day .A.Pilot.PurgeOn}} at the latest, unless you delete them below.</p><button name="action" value="stop">Stop my reminders</button></form>{{end}}
+<form method="post"><label class="row"><input type="checkbox" name="sure" value="1" required><span>Delete my settings and history. This can't be undone.</span></label><button name="action" value="delete">Delete everything</button></form>
 </section>
 {{end}}

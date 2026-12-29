@@ -32,7 +32,8 @@ var files embed.FS
 var pages = func() map[string]*template.Template {
 	fm := template.FuncMap{
 		"pretty": pilot.Pretty, "theme": pilot.ThemeName, "has": func(l []string, s string) bool { return slices.Contains(l, s) },
-		"day": func(d string) string { t, _ := time.Parse("2006-01-02", d); return t.Format("January 2") },
+		"day":   func(d string) string { t, _ := time.Parse("2006-01-02", d); return t.Format("January 2") },
+		"times": times,
 		"upto": func(n int) []int {
 			o := make([]int, n+1)
 			for i := range o {
@@ -84,6 +85,8 @@ type view struct {
 	N          pilot.Night
 	Clip       pilot.Clip
 	Long       pilot.Clip // home page only
+	Member     bool       // this browser has reminders set up
+	Push       bool       // reached by notification, not text
 	Err        string
 	Note       string
 	Data       any
@@ -130,6 +133,11 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /{$}", a.landing)
 	m.HandleFunc("GET /join", a.joinForm)
 	m.HandleFunc("POST /join", a.join)
+	m.HandleFunc("GET /remind", a.remindPage)
+	m.HandleFunc("POST /remind", a.remind)
+	m.HandleFunc("GET /on", a.remindOn)
+	m.HandleFunc("GET /me", a.me)
+	m.HandleFunc("POST /device", a.device)
 	m.HandleFunc("GET /joined", func(w http.ResponseWriter, r *http.Request) {
 		a.render(w, 200, "joined", view{Title: "Check your texts", Light: "dim", NoIndex: true})
 	})
@@ -204,7 +212,7 @@ func (a *App) wrap(h http.Handler) http.Handler {
 		if !a.Dev {
 			hd.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		if strings.HasPrefix(r.URL.Path, "/n/") || r.URL.Path == "/admin" {
+		if strings.HasPrefix(r.URL.Path, "/n/") || slices.Contains([]string{"/admin", "/me", "/on", "/remind"}, r.URL.Path) {
 			hd.Set("Cache-Control", "no-store")
 			hd.Set("X-Robots-Tag", "noindex")
 		}
@@ -246,8 +254,10 @@ const homeClip = "body-breath"
 func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
+	_, member := a.member(r)
+	w.Header().Set("Cache-Control", "private, no-cache")
 	c, _ := pilot.ClipByID(homeClip)
-	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -272,11 +282,16 @@ func (a *App) Waitlist() bool {
 	return a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02") <= a.Pilot.EnrollClose
 }
 
+// textClosed is closed for signup by text message.
+func (a *App) textClosed() string {
+	if a.SMS == nil {
+		return "Signup by text isn't open yet. Check back soon."
+	}
+	return a.closed()
+}
+
 // closed returns why signup is closed, or "".
 func (a *App) closed() string {
-	if a.SMS == nil {
-		return "Signup isn't open yet. Check back soon."
-	}
 	if a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02") > a.Pilot.EnrollClose {
 		return "Signup for the January pilot has closed. Thank you for your interest."
 	}
@@ -294,7 +309,7 @@ type joinData struct {
 }
 
 func (a *App) joinView(p pilot.Participant, d joinData, msg string) view {
-	return view{Title: "Start your evening ritual", Light: "lamp", P: p, Data: d, Err: msg, Note: a.closed()}
+	return view{Title: "Start your evening ritual", Light: "lamp", P: p, Data: d, Err: msg, Note: a.textClosed()}
 }
 
 func (a *App) joinForm(w http.ResponseWriter, r *http.Request) {
@@ -376,8 +391,8 @@ func (a *App) join(w http.ResponseWriter, r *http.Request) {
 	_, pdErr := pilot.Clock(p.PhoneDown)
 	msg := ""
 	switch {
-	case a.closed() != "":
-		msg = a.closed()
+	case a.textClosed() != "":
+		msg = a.textClosed()
 	case !d.Adult:
 		msg = "The pilot is for US adults. Check the box to confirm you're 18 or older and in the US."
 	case pdErr != nil:
@@ -449,8 +464,8 @@ func (a *App) enroll(ctx context.Context, p pilot.Participant, phone string, now
 	}
 	// Detached from the request, so closing the tab doesn't cancel the text.
 	ctx = context.WithoutCancel(ctx)
-	a.send(ctx, p.ID, "", "confirm", "The Goodnight Minute: Reply YES to get one text each evening at the time you chose, through "+
-		prettyDate(a.Pilot.End)+". Msg & data rates may apply. Reply HELP for help, STOP to opt out.")
+	a.send(ctx, p.ID, "", "confirm", note{text: "The Goodnight Minute: Reply YES to get one text each evening at the time you chose, through " +
+		prettyDate(a.Pilot.End) + ". Msg & data rates may apply. Reply HELP for help, STOP to opt out."})
 	return nil
 }
 
@@ -459,36 +474,42 @@ func prettyDate(d string) string { t, _ := time.Parse("2006-01-02", d); return t
 // ---- pages opened from a text ----
 
 type linkCtx struct {
-	tok string
-	t   store.Token
-	p   pilot.Participant
-	n   pilot.Night // empty for settings links
+	tok  string
+	t    store.Token
+	p    pilot.Participant
+	n    pilot.Night // empty for settings links
+	push bool
 }
 
 func (a *App) link(h func(http.ResponseWriter, *http.Request, linkCtx)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := linkCtx{tok: r.PathValue("tok")}
 		var err error
-		if c.t, err = a.St.Token(c.tok, a.Now()); err == nil {
+		if c.t, err = a.St.Token(c.tok, a.Now()); err == nil && c.t.Kind == "device" {
+			err = store.ErrNotFound // belongs in a cookie, never in an address
+		}
+		if err == nil {
 			if c.p, err = a.St.Participant(c.t.ParticipantID); err == nil && c.t.NightID != "" {
 				c.n, err = a.St.Night(c.t.NightID)
 			}
 		}
 		if errors.Is(err, store.ErrNotFound) {
 			a.render(w, 404, "message", view{Title: "This link has expired", Light: "dim", NoIndex: true,
-				Note: "Links work for one night only. Text SETTINGS to our number to change your times, or wait for your next evening text."})
+				Note: "Links work for one night only. Open the app to change your reminders, or wait for the next one."})
 			return
 		}
 		if err != nil {
 			a.fail(w, err)
 			return
 		}
+		_, derr := a.St.Device(c.p.ID)
+		c.push = derr == nil
 		h(w, r, c)
 	}
 }
 
 func (c linkCtx) view(title, light string) view {
-	return view{Title: title, Light: light, Tok: c.tok, P: c.p, N: c.n, NoIndex: true}
+	return view{Title: title, Light: light, Tok: c.tok, P: c.p, N: c.n, Push: c.push, NoIndex: true}
 }
 
 type choice struct{ Key, Label, Detail string }
@@ -751,8 +772,8 @@ func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 			back("paused")
 		}
 	case "resume":
-		// After STOP the carrier blocks us until the person texts START.
-		if c.p.Status != pilot.Stopped {
+		// After a texted STOP the carrier blocks us until the person texts START.
+		if c.p.Status != pilot.Stopped || c.push {
 			err = a.resume(c.p.ID)
 		}
 		if err == nil {
@@ -770,8 +791,9 @@ func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		}
 		err = a.St.Locked(func() error { return a.St.Delete(c.p.ID) })
 		if err == nil {
+			http.SetCookie(w, a.cookie("", -1))
 			a.render(w, 200, "message", view{Title: "Everything is deleted", Light: "dim", NoIndex: true,
-				Note: "Your number, settings and history are gone from our records. Goodnight."})
+				Note: "Your settings and history are gone from our records, and so is the way to reach you. Goodnight."})
 		}
 	default:
 		next := c.p

@@ -40,12 +40,11 @@
 
 {{define "prefs"}}
 <section>
-<h2>Your evening text</h2>
+<h2>Your evening reminder</h2>
 <label for="tz">Time zone</label>
 <select id="tz" name="tz"{{if not .P.TZ}} data-detect{{end}}>{{range .Zones}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.TZ}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
-<label for="evening">Text me at</label>
-<input type="time" id="evening" name="evening" value="{{.P.Evening}}" required>
-<p class="hint">Any time from 5:00 PM to 3:00 AM.</p>
+<label for="evening">Remind me at</label>
+<select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
 <div class="pair">
 <div><label for="quiet_start">Quiet from</label><input type="time" id="quiet_start" name="quiet_start" value="{{.P.QuietStart}}" required></div>
 <div><label for="quiet_end">until</label><input type="time" id="quiet_end" name="quiet_end" value="{{.P.QuietEnd}}" required></div>
@@ -69,9 +68,9 @@
 </section>
 <section>
 <h2>Morning check-in</h2>
-<label class="row"><input type="checkbox" name="morning_on" value="1"{{if .P.MorningOn}} checked{{end}}><span>Also text me one short question the next morning. This is optional, and separate from the evening text.</span></label>
-<label for="morning">Morning text at</label>
-<input type="time" id="morning" name="morning" value="{{.P.Morning}}">
+<label class="row"><input type="checkbox" name="morning_on" value="1"{{if .P.MorningOn}} checked{{end}}><span>Also ask me one short question the next morning. This is optional, and separate from the evening reminder.</span></label>
+<label for="morning">Morning question at</label>
+<select id="morning" name="morning">{{range times "05:00" "11:45"}}<option value="{{.}}"{{if eq . $.P.Morning}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
 </section>
 {{end}}
 

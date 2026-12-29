@@ -1,0 +1,41 @@
+{{define "main"}}
+<p class="name"><a href="/">The Goodnight Minute</a></p>
+<h1>One gentle reminder each evening</h1>
+{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}
+<div data-state="install" hidden>
+<p class="lede">On an iPhone, reminders work once this is on your home screen.</p>
+<ol class="steps">
+<li>Tap the <b>Share</b> button in your browser. It may be behind a menu button.</li>
+<li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+<li>Open <b>Goodnight</b> from your home screen and tap <b>Remind me each evening</b>.</li>
+</ol>
+<p class="hint">You need iOS 16.4 or later.</p>
+</div>
+<div data-state="unsupported" hidden>
+<p class="lede">This browser can't show reminders. Open this page in Chrome on Android, or update your iPhone to iOS 16.4 or later.</p>
+</div>
+<form method="post" action="/remind" class="remind" data-state="form" data-key="{{.A.PushKey}}">
+<input type="hidden" name="src" value="{{.Data.Src}}">
+<label for="evening">When would you like to put the phone down?</label>
+<select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
+<p class="hint">We'll remind you then. Pick a time before any Sleep Focus or Do Not Disturb begins.</p>
+<label for="tz">Time zone</label>
+<select id="tz" name="tz"{{if not .P.TZ}} data-detect{{end}}>{{range .Zones}}<option value="{{index . 0}}"{{if eq (index . 0) $.P.TZ}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+{{if not .P.ID}}
+<fieldset><legend>In the last seven nights, how many times did you stay on your phone 15 minutes or more past that?</legend>
+<div class="numbers">{{range upto 7}}<label><input type="radio" name="overrun" value="{{.}}" required><span>{{.}}</span></label>{{end}}</div></fieldset>
+<fieldset><legend>And how many nights did you put it down within five minutes of that time and stay off your feeds?</legend>
+<div class="numbers">{{range upto 7}}<label><input type="radio" name="baseline" value="{{.}}" required><span>{{.}}</span></label>{{end}}</div></fieldset>
+{{end}}
+<label class="row spaced"><input type="checkbox" name="morning_on" value="1"{{if .P.MorningOn}} checked{{end}}><span>Also ask me one short question the next morning. This is optional.</span></label>
+<div class="when-morning"><label for="morning">Morning question at</label>
+<select id="morning" name="morning">{{range times "05:00" "11:45"}}<option value="{{.}}"{{if eq . $.P.Morning}} selected{{end}}>{{pretty .}}</option>{{end}}</select></div>
+<label class="row"><input type="checkbox" name="adult" value="1" required><span>I'm 18 or older and in the US, and I agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.</span></label>
+<p class="error" role="alert" hidden></p>
+<button class="button">Turn on reminders</button>
+<p class="hint">Your phone will ask you to allow notifications. No phone number, no card. Free through {{day .EndDate}}.</p>
+<noscript><p class="error">Reminders need JavaScript turned on.</p></noscript>
+</form>
+{{end}}
+{{template "foot" .}}
+{{end}}

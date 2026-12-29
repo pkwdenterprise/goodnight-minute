@@ -1,0 +1,243 @@
+package app
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"goodnight/internal/pilot"
+	"goodnight/internal/push"
+)
+
+type pushed struct {
+	m  push.Message
+	to string
+	at time.Time
+}
+
+type fakePush struct {
+	r   *rig
+	err error
+	got []pushed
+}
+
+func (f *fakePush) Send(_ context.Context, s push.Subscription, m push.Message) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.got = append(f.got, pushed{m, s.Endpoint, f.r.ph.Now()})
+	return nil
+}
+
+func (f *fakePush) since(n int) (out []string) {
+	for _, g := range f.got[n:] {
+		out = append(out, g.at.In(pilot.Loc("America/New_York")).Format("01-02 15:04"))
+	}
+	return
+}
+
+func subJSON(id string) string {
+	k, _ := ecdh.P256().GenerateKey(rand.Reader)
+	var s push.Subscription
+	s.Endpoint = "https://web.push.apple.com/" + id
+	s.Keys.P256dh = base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes())
+	s.Keys.Auth = base64.RawURLEncoding.EncodeToString(make([]byte, 16))
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func remindForm(sub string) url.Values {
+	return url.Values{"evening": {"22:00"}, "tz": {"America/New_York"}, "overrun": {"5"}, "baseline": {"1"}, "adult": {"1"}, "src": {"app"}, "sub": {sub}, "morning": {"08:00"}}
+}
+
+// phoneRig is a rig without texting and with a browser that keeps cookies.
+func phoneRig(t *testing.T, start string) (*rig, *fakePush, *http.Client) {
+	r := newRig(t, start)
+	r.a.SMS = nil
+	r.a.Dev = true // the test server is plain http, so the cookie can't be Secure
+	f := &fakePush{r: r}
+	r.a.Push = f
+	jar, _ := cookiejar.New(nil)
+	return r, f, &http.Client{Jar: jar}
+}
+
+func do(t *testing.T, c *http.Client, r *rig, path string, f url.Values) (int, string, string) {
+	t.Helper()
+	var res *http.Response
+	var err error
+	if f == nil {
+		res, err = c.Get(r.srv.URL + path)
+	} else {
+		res, err = c.PostForm(r.srv.URL+path, f)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b), res.Request.URL.Path
+}
+
+// path turns a notification's address into one on the test server.
+func (p pushed) path() string { return strings.TrimPrefix(p.m.URL, "https://gnm.test") }
+
+func TestReminderFromSignupToMorning(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	fm := remindForm(subJSON("one"))
+	fm.Set("morning_on", "1")
+	if code, b, _ := do(t, c, r, "/remind", fm); code != 200 || !strings.Contains(b, `"/on"`) {
+		t.Fatal(code, b)
+	}
+	if len(f.got) != 1 || !strings.Contains(f.got[0].m.Body, "tonight at 10:00 PM") {
+		t.Fatalf("%+v", f.got)
+	}
+	r.until("2027-01-03 08:30")
+	eq(t, f.since(1), []string{"01-02 22:00", "01-03 08:00"})
+	if code, b, _ := do(t, http.DefaultClient, r, f.got[1].path(), nil); code != 200 || !strings.Contains(b, "lamp-button") {
+		t.Fatal("the reminder should open on the lamp", code)
+	}
+	if _, b, _ := do(t, http.DefaultClient, r, f.got[2].path(), nil); !strings.Contains(b, "How did last night go") {
+		t.Fatal(b)
+	}
+	if _, b, at := do(t, c, r, "/me", nil); !strings.HasSuffix(at, "/settings") || !strings.Contains(b, "Your evening reminder") {
+		t.Fatal(at)
+	}
+	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, "Reminder settings") {
+		t.Fatal("home page doesn't know this browser")
+	}
+}
+
+func TestIgnoredRemindersGoQuiet(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	r.until("2027-01-31 23:59")
+	eq(t, f.since(1), []string{"01-02 22:00", "01-03 22:00", "01-07 22:00"})
+	if !strings.Contains(f.got[3].m.Body, "stay quiet") {
+		t.Fatal(f.got[3].m)
+	}
+	r.until("2027-03-01 12:00")
+	if _, err := r.a.St.IDByDevice("https://web.push.apple.com/one"); err == nil {
+		t.Fatal("device kept after the purge")
+	}
+}
+
+func TestTurnedOffMeansStop(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	f.err = push.ErrGone
+	r.until("2027-01-02 22:30")
+	ps, _ := r.a.St.Participants()
+	if ps[0].Status != pilot.Stopped {
+		t.Fatal(ps[0].Status)
+	}
+	if _, err := r.a.St.Device(ps[0].ID); err == nil {
+		t.Fatal("dead address kept")
+	}
+	// Coming back keeps the same history and doesn't ask the baseline again.
+	f.err = nil
+	n := len(f.got)
+	r.until("2027-01-04 12:00")
+	fm := remindForm(subJSON("two"))
+	fm.Del("overrun")
+	fm.Del("baseline")
+	if code, b, _ := do(t, c, r, "/remind", fm); code != 200 {
+		t.Fatal(b)
+	}
+	r.until("2027-01-04 22:30")
+	if ps, _ = r.a.St.Participants(); len(ps) != 1 || ps[0].Baseline != 1 || ps[0].Status != pilot.Active {
+		t.Fatalf("%+v", ps)
+	}
+	eq(t, f.since(n), []string{"01-04 12:00", "01-04 22:00"})
+}
+
+func TestStopResumeAndDeleteInSettings(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	_, _, at := do(t, c, r, "/me", nil)
+	do(t, c, r, at, url.Values{"action": {"stop"}})
+	r.until("2027-01-04 12:00")
+	if len(f.got) != 1 {
+		t.Fatal("reminded after stopping", f.since(1))
+	}
+	_, _, at = do(t, c, r, "/me", nil)
+	if _, b, _ := do(t, c, r, at, url.Values{"action": {"resume"}}); !strings.Contains(b, "Resumed. Your next reminder comes today") && !strings.Contains(b, "Resumed. Your next reminder comes tonight") {
+		t.Fatal(b)
+	}
+	r.until("2027-01-04 22:30")
+	if len(f.got) != 2 {
+		t.Fatal(f.since(1))
+	}
+	_, _, at = do(t, c, r, "/me", nil)
+	do(t, c, r, at, url.Values{"action": {"delete"}, "sure": {"1"}})
+	if ps, _ := r.a.St.Participants(); len(ps) != 0 {
+		t.Fatal("kept")
+	}
+	if _, err := r.a.St.IDByDevice("https://web.push.apple.com/one"); err == nil {
+		t.Fatal("device kept")
+	}
+	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, "Remind me each evening") {
+		t.Fatal("still treated as a member")
+	}
+}
+
+func TestRemindRefusals(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	for k, v := range map[string]string{"adult": "", "tz": "Europe/Paris", "evening": "12:00", "baseline": "", "overrun": "2",
+		"sub": `{"endpoint":"https://127.0.0.1/x","keys":{}}`} {
+		fm := remindForm(subJSON("one"))
+		fm.Set(k, v)
+		if code, b, _ := do(t, c, r, "/remind", fm); code != 422 || !strings.Contains(b, `"error"`) {
+			t.Error(k, code, b)
+		}
+	}
+	r.a.Pilot.Cap = 0
+	if code, _, _ := do(t, c, r, "/remind", remindForm(subJSON("one"))); code != 422 {
+		t.Error("cap")
+	}
+	if len(f.got) != 0 {
+		t.Error("notified someone who didn't join")
+	}
+}
+
+func TestRenewedSubscription(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	if code, _, _ := do(t, c, r, "/device", url.Values{"sub": {subJSON("x")}}); code != 401 {
+		t.Fatal(code)
+	}
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	if code, _, _ := do(t, c, r, "/device", url.Values{"sub": {subJSON("two")}}); code != 204 {
+		t.Fatal(code)
+	}
+	r.until("2027-01-02 22:30")
+	if len(f.got) != 2 || !strings.HasSuffix(f.got[1].to, "/two") {
+		t.Fatalf("%+v", f.got)
+	}
+}
+
+func TestDeviceIsNotReadableOnDiskOrInAddresses(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("secret-device-address")))
+	fs, _ := filepath.Glob(filepath.Join(r.dir, "*"))
+	for _, p := range fs {
+		if b, _ := os.ReadFile(p); strings.Contains(string(b), "secret-device-address") {
+			t.Fatal("address in ", p)
+		}
+	}
+	u, _ := url.Parse(r.srv.URL)
+	for _, k := range c.Jar.Cookies(u) {
+		if code, _, _ := do(t, http.DefaultClient, r, "/n/"+k.Value+"/settings", nil); code != 404 {
+			t.Fatal("the cookie works as a link", code)
+		}
+	}
+}

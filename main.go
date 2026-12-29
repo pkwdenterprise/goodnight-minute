@@ -22,6 +22,7 @@ import (
 
 	"goodnight/internal/app"
 	"goodnight/internal/pilot"
+	"goodnight/internal/push"
 	"goodnight/internal/sms"
 	"goodnight/internal/store"
 )
@@ -77,7 +78,7 @@ func run() error {
 	port := env("PORT", "8080")
 	o := app.Options{
 		Pilot: pilot.Config{
-			Start: env("PILOT_START", "2027-01-01"), End: env("PILOT_END", "2027-01-31"),
+			Start: env("PILOT_START", "2026-12-29"), End: env("PILOT_END", "2027-01-31"),
 			EnrollClose: env("ENROLL_CLOSE", "2027-01-24"), PurgeOn: env("PURGE_ON", "2027-03-01"),
 		},
 		PublicURL: strings.TrimRight(env("PUBLIC_URL", ""), "/"),
@@ -129,8 +130,7 @@ func run() error {
 		if vercel {
 			need = append(need, "DATABASE_URL", "CRON_SECRET")
 		}
-		// Texting can come later: until all of it is set, the site is up with
-		// signup closed, which is what a number reviewer needs to see.
+		// Texting is optional. Reminders go out as notifications without it.
 		texting := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "DISPLAY_NUMBER"}
 		if n := unset(texting); len(n) > 0 && len(n) < len(texting) {
 			need = append(need, n...)
@@ -157,7 +157,7 @@ func run() error {
 			sender = &sms.Twilio{AccountSID: env("TWILIO_ACCOUNT_SID", ""), AuthToken: o.AuthToken,
 				From: env("TWILIO_FROM", ""), PublicURL: o.PublicURL}
 		} else {
-			slog.Warn("texting isn't set up, so signup stays closed")
+			slog.Warn("texting isn't set up, so reminders go out as notifications only")
 		}
 		if env("DATABASE_URL", "") == "" {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -177,6 +177,11 @@ func run() error {
 	}
 	defer st.Close()
 	a := app.New(o, st, sender)
+	notify, err := push.New(key, o.Support)
+	if err != nil {
+		return err
+	}
+	a.Push, a.PushKey = notify, notify.Public
 	if *dev {
 		start := time.Now()
 		if s := env("DEV_NOW", ""); s != "" {

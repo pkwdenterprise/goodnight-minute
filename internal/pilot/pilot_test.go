@@ -109,10 +109,10 @@ func TestSuggestions(t *testing.T) {
 	if o := Order(p, h); o[2] != "guide" {
 		t.Fatal(o)
 	}
-	if GuideClip("2027-01-02", nil).ID != "breathing-a" ||
-		GuideClip("2027-01-03", []Night{{Clip: "breathing-a"}}).ID != "breathing-b" ||
-		GuideClip("2027-01-04", []Night{{Clip: "breathing-b"}}).ID != "body-breath" ||
-		GuideClip("2027-01-05", []Night{{Clip: "body-breath"}}).ID != "breathing-a" ||
+	if GuideClip("2027-01-02", nil).ID != "body-breath" ||
+		GuideClip("2027-01-03", []Night{{Clip: "body-breath"}}).ID != "breathing-a" ||
+		GuideClip("2027-01-04", []Night{{Clip: "breathing-a"}}).ID != "breathing-b" ||
+		GuideClip("2027-01-05", []Night{{Clip: "breathing-b"}}).ID != "body-breath" ||
 		GuideClip("2027-01-10", nil).Theme != "tension" {
 		t.Fatal("guide clip")
 	}

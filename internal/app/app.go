@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"goodnight/internal/pilot"
+	"goodnight/internal/push"
 	"goodnight/internal/sms"
 	"goodnight/internal/store"
 )
@@ -24,6 +26,7 @@ type Options struct {
 	Price     string
 	AuthToken string // Twilio token, for checking webhooks
 	AdminPass string
+	PushKey   string // public half of the notification key, for browsers
 	Hosts     string // named in the privacy notice, e.g. "Vercel and Neon"
 	CronKey   string // lets a scheduler call /cron/tick
 	TrustProx bool
@@ -32,11 +35,23 @@ type Options struct {
 
 type App struct {
 	Options
-	St  *store.Store
-	SMS sms.Sender
-	Now func() time.Time
+	St   *store.Store
+	SMS  sms.Sender // nil until texting is set up
+	Push Pusher     // notifications
+	Now  func() time.Time
 
 	dev *Phone
+}
+
+// Pusher delivers one notification to one browser.
+type Pusher interface {
+	Send(ctx context.Context, sub push.Subscription, m push.Message) error
+}
+
+// note is one message in both of its forms.
+type note struct {
+	text string
+	push push.Message
 }
 
 const consentVersion = "2026-12-29"
@@ -170,16 +185,20 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 	}
 	link := a.PublicURL + "/n/" + tok
 	var body string
+	n := push.Message{URL: link, Tag: "goodnight"}
 	switch o.kind {
 	case "evening":
 		body = "The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. " + link + " Reply STOP to opt out."
+		n.Title, n.Body, n.URL = "Ready to wind down?", "Your minute is here when you want it.", link+tonightFirst(o.p)
 	case "gentle":
 		body = "The Goodnight Minute: Your evening minute is here if you'd like it. If not, we'll stay quiet. " + link + " Reply STOP to opt out."
+		n.Title, n.Body, n.URL = "Your evening minute is here if you'd like it", "If not, we'll stay quiet.", link+tonightFirst(o.p)
 	case "morning":
 		body = "The Goodnight Minute: How did last night go? Did you put the phone down within five minutes of the check-in and stay off your feeds until morning? " +
 			"Reply 1 Yes, 2 No, 3 Already off, 4 Skipped. Or tap: " + link
+		n.Title, n.Body = "How did last night go?", "One quick question, only if you feel like it."
 	}
-	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, body)
+	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, note{body, n})
 	if o.kind != "morning" {
 		if err := a.St.SetNightSend(o.night.ID, status); err != nil {
 			slog.Error("night status", "err", err)
@@ -187,27 +206,55 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 	}
 }
 
-// send records the message, then sends it once. It never retries.
-func (a *App) send(ctx context.Context, pid, nightID, kind, body string) string {
-	if a.SMS == nil {
-		return "failed"
+// tonightFirst opens the ritual this person prefers, so one tap is enough.
+func tonightFirst(p pilot.Participant) string {
+	if p.Path == "mine" || p.Path == "surprise" {
+		return "?go=" + p.Path
 	}
-	phone, err := a.St.Phone(pid)
-	if err != nil {
-		slog.Error("contact", "err", err)
-		return "failed"
+	return "?go=guide"
+}
+
+// send records the message, then sends it once, as a notification to people
+// who have one set up and as a text to everyone else. It never retries.
+func (a *App) send(ctx context.Context, pid, nightID, kind string, n note) string {
+	raw, err := a.St.Device(pid)
+	viaPush := err == nil && a.Push != nil
+	phone := ""
+	if !viaPush {
+		if a.SMS == nil {
+			return "failed"
+		}
+		if phone, err = a.St.Phone(pid); err != nil {
+			slog.Error("contact", "err", err)
+			return "failed"
+		}
 	}
 	m := store.Message{ID: store.NewID(), ParticipantID: pid, NightID: nightID, Kind: kind, Status: "sending", At: a.Now()}
 	if err := a.St.AddMessage(m); err != nil {
 		slog.Error("message", "err", err)
 		return "failed"
 	}
-	_, err = a.SMS.Send(ctx, phone, body, m.ID)
+	if viaPush {
+		var sub push.Subscription
+		if err = json.Unmarshal(raw, &sub); err == nil {
+			err = a.Push.Send(ctx, sub, n.push)
+		}
+	} else {
+		_, err = a.SMS.Send(ctx, phone, n.text, m.ID)
+	}
 	var api *sms.APIError
 	switch {
 	case err == nil:
 		a.St.UpdateMessage(m.ID, "sent", "")
 		return "sent"
+	case errors.Is(err, push.ErrGone):
+		// They removed the app or turned notifications off. That is a clear no.
+		a.St.UpdateMessage(m.ID, "failed", "turned off")
+		if err := a.St.DropDevice(pid); err != nil {
+			slog.Error("device", "err", err)
+		}
+		a.stop(pid)
+		return "failed"
 	case errors.As(err, &api):
 		slog.Warn("text refused", "kind", kind, "code", api.Code)
 		a.St.UpdateMessage(m.ID, "failed", fmt.Sprint(api.Code))
@@ -215,8 +262,12 @@ func (a *App) send(ctx context.Context, pid, nightID, kind, body string) string 
 			a.stop(pid)
 		}
 		return "failed"
+	case viaPush && !errors.Is(err, push.ErrUnknown):
+		slog.Warn("notification refused", "kind", kind, "err", err)
+		a.St.UpdateMessage(m.ID, "failed", err.Error())
+		return "failed"
 	}
-	slog.Warn("text outcome unknown", "kind", kind)
+	slog.Warn("outcome unknown", "kind", kind)
 	a.St.UpdateMessage(m.ID, "unknown", "timeout")
 	return "unknown"
 }
@@ -427,7 +478,7 @@ func (a *App) Inbound(phone, body, optOut string) string {
 func (a *App) firstText(p pilot.Participant) string {
 	at, ok := pilot.NextEvening(a.Pilot, p, a.Now())
 	if !ok {
-		return "The pilot has ended, so there are no more texts."
+		return "The pilot has ended, so there are no more reminders."
 	}
 	local := a.Now().In(at.Location())
 	when := at.Format("Monday, January 2")
@@ -437,5 +488,5 @@ func (a *App) firstText(p pilot.Participant) string {
 			when = "tonight"
 		}
 	}
-	return fmt.Sprintf("Your next text comes %s at %s.", when, at.Format("3:04 PM"))
+	return fmt.Sprintf("Your next reminder comes %s at %s.", when, at.Format("3:04 PM"))
 }

@@ -2,7 +2,7 @@
 <div class="middle">
 <h1>Saved. Have a good day.</h1>
 {{if eq .N.PhoneDown "skipped"}}
-<p>If the timing is off, you can move the text or take a break.</p>
+<p>If the timing is off, you can move the reminder or take a break.</p>
 <p><a class="button" href="/n/{{.Tok}}/settings">Change the time</a></p>
 <form method="post" action="/n/{{.Tok}}/settings" class="quiet"><input type="hidden" name="action" value="pause"><button name="nights" value="3">Pause for three nights</button></form>
 {{else if .N.Concern}}

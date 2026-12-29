@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"goodnight/internal/push"
 	"goodnight/internal/sms"
 )
 
@@ -54,6 +55,14 @@ func (d *Phone) Send(_ context.Context, to, body, _ string) (string, error) {
 	return "dev", nil
 }
 
+// devPush shows notifications on the pretend phone.
+type devPush struct{ d *Phone }
+
+func (p devPush) Send(_ context.Context, _ push.Subscription, m push.Message) error {
+	p.d.add("notification", m.Title+" "+m.Body+" "+m.URL, false)
+	return nil
+}
+
 func (d *Phone) Texts() []DevText {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -61,7 +70,7 @@ func (d *Phone) Texts() []DevText {
 }
 
 // UseDevPhone swaps in the pretend phone and its clock.
-func (a *App) UseDevPhone(d *Phone) { a.dev, a.SMS, a.Now = d, d, d.Now }
+func (a *App) UseDevPhone(d *Phone) { a.dev, a.SMS, a.Push, a.Now = d, d, devPush{d}, d.Now }
 
 // Forward moves the pretend clock in five-minute steps, sending what comes
 // due. With untilText set it stops at the first new text.

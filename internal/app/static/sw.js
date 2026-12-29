@@ -31,6 +31,36 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
+// The evening reminder. Phones insist that every push shows something.
+self.addEventListener("push", (e) => {
+  let n = {};
+  try { n = e.data.json().notification || {}; } catch {}
+  e.waitUntil(self.registration.showNotification(n.title || "The Goodnight Minute", {
+    body: n.body || "Your minute is here when you want it.",
+    tag: n.tag || "goodnight", icon: "/static/icon-192.png", badge: "/static/badge.png",
+    data: { url: n.navigate || "/" },
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/", location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil(clients.matchAll({ type: "window" }).then(async (open) => {
+    for (const c of open) {
+      try { return await (await c.focus()).navigate(url.href); } catch {}
+    }
+    return clients.openWindow(url.href);
+  }));
+});
+
+self.addEventListener("pushsubscriptionchange", (e) => {
+  e.waitUntil((async () => {
+    const sub = e.newSubscription || await self.registration.pushManager.subscribe(e.oldSubscription.options);
+    await fetch("/device", { method: "POST", body: new URLSearchParams({ sub: JSON.stringify(sub) }) });
+  })());
+});
+
 // iPhones ask for audio in pieces and refuse a whole file in reply.
 async function storedAudio(request, path) {
   const hit = await caches.match(path);

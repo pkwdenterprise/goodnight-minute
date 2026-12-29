@@ -275,7 +275,7 @@ func NextEvening(c Config, p Participant, now time.Time) (time.Time, bool) {
 func CheckTimes(p Participant) error {
 	ev, err := Clock(p.Evening)
 	if err != nil || (ev > 3*60 && ev < 17*60) {
-		return fmt.Errorf("Choose an evening text time between 5:00 PM and 3:00 AM.")
+		return fmt.Errorf("Choose an evening time between 5:00 PM and 3:00 AM.")
 	}
 	if _, err := Clock(p.QuietStart); err != nil {
 		return fmt.Errorf("Choose when your quiet hours start.")
@@ -284,15 +284,15 @@ func CheckTimes(p Participant) error {
 		return fmt.Errorf("Choose when your quiet hours end.")
 	}
 	if InQuiet(ev, p.QuietStart, p.QuietEnd) {
-		return fmt.Errorf("Your evening text at %s falls inside your quiet hours. Move one of them.", Pretty(p.Evening))
+		return fmt.Errorf("Your evening reminder at %s falls inside your quiet hours. Move one of them.", Pretty(p.Evening))
 	}
 	if p.MorningOn {
 		m, err := Clock(p.Morning)
 		if err != nil || m < 5*60 || m >= 12*60 {
-			return fmt.Errorf("Choose a morning text time between 5:00 AM and 11:59 AM.")
+			return fmt.Errorf("Choose a morning time between 5:00 AM and 11:59 AM.")
 		}
 		if InQuiet(m, p.QuietStart, p.QuietEnd) {
-			return fmt.Errorf("Your morning text at %s falls inside your quiet hours. Move one of them.", Pretty(p.Morning))
+			return fmt.Errorf("Your morning check-in at %s falls inside your quiet hours. Move one of them.", Pretty(p.Morning))
 		}
 	}
 	return nil

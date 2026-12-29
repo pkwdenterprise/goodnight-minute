@@ -260,13 +260,18 @@ for (const box of document.querySelectorAll(".player")) {
   };
 }
 
-// Installing. Android and desktop browsers offer a prompt; iPhones only have the
+// ---- installing and reminders ----
+
+const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const apple = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+// Android and desktop browsers offer an install prompt; iPhones only have the
 // Share menu, so there the button explains it.
 const install = document.querySelector(".install");
 if (install) {
   navigator.serviceWorker?.register("/sw.js").catch(() => {});
-  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  const apple = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let offer;
   if (apple && !installed) install.hidden = false;
   addEventListener("beforeinstallprompt", (e) => {
@@ -284,5 +289,76 @@ if (install) {
     await offer.userChoice;
     offer = null;
     install.hidden = true;
+  });
+  // Browsers sometimes replace a subscription. Opening the app keeps ours fresh.
+  if ("member" in install.dataset && window.Notification?.permission === "granted") {
+    navigator.serviceWorker?.ready.then(async (reg) => {
+      const sub = await reg.pushManager.getSubscription()
+        || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(install.dataset.key) });
+      await tell("/device", { sub: JSON.stringify(sub) });
+    }).catch(() => {});
+  }
+}
+
+const remind = document.querySelector(".remind");
+if (remind) {
+  const show = (state) => {
+    for (const el of document.querySelectorAll("[data-state]")) el.hidden = el.dataset.state !== state;
+  };
+  const button = remind.querySelector(".button");
+  const error = remind.querySelector(".error");
+  const say = (text) => {
+    error.textContent = text;
+    error.hidden = !text;
+    button.disabled = false;
+    button.textContent = "Turn on reminders";
+    if (text) error.scrollIntoView({ block: "center" });
+  };
+  let reg;
+  if (navigator.serviceWorker && window.PushManager && window.Notification) {
+    button.disabled = true;
+    navigator.serviceWorker.register("/sw.js")
+      .then(() => navigator.serviceWorker.ready)
+      .then((r) => { reg = r; button.disabled = false; })
+      .catch(() => show("unsupported"));
+  } else {
+    show(apple && !installed ? "install" : "unsupported");
+  }
+  remind.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!reg) return;
+    const over = new FormData(remind).get("overrun");
+    let sub = null;
+    // Someone who isn't eligible is told so without being asked for permission.
+    if (over === null || Number(over) >= 3) {
+      try {
+        // First thing in the tap: phones only allow the question right then.
+        const asked = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(remind.dataset.key) });
+        button.disabled = true;
+        button.textContent = "One moment";
+        sub = await asked;
+      } catch (err) {
+        if (Notification.permission === "denied") {
+          say(apple ? "Notifications are off for this app. Turn them on in Settings, under Notifications, Goodnight, then try again."
+            : "Notifications are blocked for this site. Allow them in your browser's site settings, then try again.");
+        } else if (err.name === "InvalidStateError") {
+          await reg.pushManager.getSubscription().then((old) => old?.unsubscribe()).catch(() => {});
+          say("That needs one more try. Tap the button again.");
+        } else {
+          say("Your phone didn't turn notifications on. Tap the button again, and choose Allow when it asks.");
+        }
+        return;
+      }
+    }
+    try {
+      const fields = new URLSearchParams(new FormData(remind));
+      if (sub) fields.set("sub", JSON.stringify(sub));
+      const res = await fetch("/remind", { method: "POST", body: fields });
+      const reply = await res.json();
+      if (reply.next) location.assign(reply.next);
+      else say(reply.error);
+    } catch {
+      say("That didn't save. Check your connection and try again.");
+    }
   });
 }

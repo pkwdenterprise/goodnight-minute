@@ -2,28 +2,29 @@
 <p class="name"><a href="/">The Goodnight Minute</a></p>
 <h1>Privacy policy</h1>
 <div class="prose">
-<p>In effect from December 29, 2026. This covers The Goodnight Minute website and text messages.</p>
+<p>In effect from December 29, 2026. This covers The Goodnight Minute website, app and reminders.</p>
 <h2>What we keep</h2>
-<p>Your mobile number, encrypted, with the date you agreed to be texted. Your time zone, text times, quiet hours and ritual choices. When texts were sent and whether they arrived. Which ritual you started, and the answers you choose to give.</p>
+<p>You can use the lamp without telling us anything. If you turn on reminders, we keep the address your browser gives us for reaching your phone, encrypted, with the date you agreed. We also keep your time zone, reminder times, quiet hours and ritual choices, when reminders were sent, which ritual you started, and the answers you choose to give.</p>
+<p>That address is stored separately from your activity. The two are linked only by a random code. A cookie on your device lets the app open your own settings.</p>
+{{if .A.SMS}}<p>If you sign up by text instead, we keep your mobile number in place of that address, encrypted in the same way.</p>{{end}}
 <p>If you email us, we use your address only to reply, or to tell you when signup opens if you asked.</p>
-<p>Your number is stored separately from your activity. The two are linked only by a random code.</p>
 <p>If you play the whole minute on our home page, your browser remembers that for eight hours, so the page stays dark. That stays on your device and isn't sent to us.</p>
 <h2>What we don't keep</h2>
-<p>Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access. Other text replies you send, beyond acting on them.</p>
+<p>Your name. Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access.</p>
 <h2>How we use it</h2>
-<p>To send the texts you asked for, show the ritual you prefer, answer your replies, and learn whether the service helps. We don't use it for advertising.</p>
+<p>To send the reminders you asked for, show the ritual you prefer, and learn whether the service helps. We don't use it for advertising.</p>
 <h2>AI</h2>
-<p>No AI looks at your information or decides what you see. Suggestions follow a few fixed rules, and every line was written in advance. Some of the recordings use a computer-generated voice.</p>
+<p>No AI looks at your information or decides what you see. Suggestions follow a few fixed rules, and every line was written in advance. The recordings use a computer-generated voice.</p>
 <h2>Who else handles it</h2>
-<p>Twilio delivers the texts and keeps its own delivery records. {{if .A.Hosts}}{{.A.Hosts}} run the site and database for us.{{end}} They may use it only to provide those services.</p>
-<p><b>We never sell, rent or share your mobile number, or your consent to be texted, with third parties or affiliates for their marketing or promotional purposes.</b></p>
+<p>Apple, Google, Mozilla or Microsoft carry the notification to your phone, depending on your browser. We encrypt what it says, so they can't read it. {{if .A.SMS}}Twilio delivers texts and keeps its own delivery records. {{end}}{{if .A.Hosts}}{{.A.Hosts}} run the site and database for us. {{end}}They may use it only to provide those services.</p>
+<p><b>We never sell, rent or share your contact details, including a mobile number if you give us one, or your consent to be contacted, with third parties or affiliates for their marketing or promotional purposes.</b></p>
 <p>We would hand over information if the law required it. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
 <h2>When it goes</h2>
-<p>Text DELETE at any time, or use Settings. If you never confirm your number, we delete it after two days. After the pilot ends on {{day .EndDate}}, numbers and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
+<p>Use Delete everything in Settings at any time. If you remove the app or turn off its notifications, we stop and erase the address the next time a reminder can't be delivered. After the pilot ends on {{day .EndDate}}, addresses and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
 <h2>Your choices</h2>
-<p>Reply STOP to end the texts, or SETTINGS to change what we keep. Write to us if you'd like a copy of your information. The service is for adults in the US, and we don't knowingly keep anything about anyone under 18.</p>
+<p>You can pause, stop or change reminders in Settings, or turn them off in your phone's own settings. Write to us if you'd like a copy of your information. The service is for adults in the US, and we don't knowingly keep anything about anyone under 18.</p>
 <h2>Changes</h2>
-<p>If this policy changes, we'll update the date above. We'll ask you first before using your number for anything new.</p>
+<p>If this policy changes, we'll update the date above. We'll ask you first before using your information for anything new.</p>
 <h2>Questions</h2>
 <p>Write to {{.A.Operator}} at <a href="mailto:{{.A.Support}}">{{.A.Support}}</a>.</p>
 </div>
