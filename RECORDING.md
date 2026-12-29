@@ -1,6 +1,6 @@
 # Recording guide
 
-Nine one-minute recordings and one of three minutes. The home page plays `body-breath.mp3` and `body-breath-long.mp3`, so record those first. Both play a computer-voice draft until then. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
+Nine one-minute recordings and one of three minutes. The home page plays `body-breath.mp3` and `body-breath-long.mp3`, so record those first. Every clip plays a computer-voice draft until its recording exists. Its lines appear on screen as it plays.
 
 - Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in `internal/app/audio/`.
 - Start each line at the time shown, because the same times drive the on-screen words. Leave the gaps silent.
