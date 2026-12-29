@@ -1,5 +1,6 @@
 {{define "main"}}
 <div class="middle end">
+{{if and (ne .P.Status "paused") .N.SkippedAt.IsZero (ne .N.Path "mine")}}{{template "zzz"}}{{end}}
 <h1>Goodnight.</h1>
 {{if eq .P.Status "paused"}}<p>Your texts are paused. {{if .P.PauseUntil}}They start again on {{day .P.PauseUntil}}.{{end}}</p>
 {{else if not .N.SkippedAt.IsZero}}<p>Skipped for tonight. Nothing else is coming.</p>

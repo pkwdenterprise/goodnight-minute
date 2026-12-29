@@ -1,6 +1,17 @@
 {{define "player"}}
 <div class="player" data-src="/audio/{{.Clip.ID}}.mp3" data-clip="{{.Clip.ID}}" data-cues="{{json .Clip.Cues}}"{{if .Tok}} data-post="/n/{{.Tok}}"{{end}}>
-  <button type="button" class="lamp-button"><span class="glow" aria-hidden="true"></span><span class="lamp-label">Start the minute</span></button>
+  <button type="button" class="lamp-button" aria-label="Start the minute">
+<svg viewBox="0 0 260 290" aria-hidden="true">
+<defs>
+<radialGradient id="glow"><stop offset="0" stop-color="#f4c66b" stop-opacity=".5"/><stop offset=".5" stop-color="#f4c66b" stop-opacity=".16"/><stop offset="1" stop-color="#f4c66b" stop-opacity="0"/></radialGradient>
+<linearGradient id="spill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4c66b" stop-opacity=".42"/><stop offset="1" stop-color="#f4c66b" stop-opacity="0"/></linearGradient>
+</defs>
+<g class="lit"><circle cx="130" cy="100" r="210" fill="url(#glow)"/><path d="M50 140H210L250 276H10Z" fill="url(#spill)"/></g>
+<path d="M126 130h8v128h-8z" class="metal"/><path d="M130 250c22 0 44 6 44 18a6 6 0 0 1-6 6H92a6 6 0 0 1-6-6c0-12 22-18 44-18z" class="metal"/>
+<g class="cord"><path d="M184 90V206" stroke-width="2.5"/><circle cx="184" cy="213" r="9" stroke="none"/></g>
+<path class="unlit" d="M92 26H168L212 136H48Z"/><path class="unlit lit" d="M92 26H168L212 136H48Z"/>
+</svg>
+<span class="lamp-label" aria-hidden="true">Start</span><span class="grip"></span></button>
   <p class="cue" aria-hidden="true"></p>
   <p class="player-note" role="status"></p>
 </div>
@@ -10,6 +21,13 @@
 <details class="transcript" name="more"><summary>Read it instead</summary>
 {{range .Clip.Cues}}<p>{{.Text}}</p>{{end}}
 </details>
+{{end}}
+
+{{define "zzz"}}
+<div class="zzz" aria-hidden="true">
+<svg viewBox="0 0 64 64" width="96" height="96"><defs><mask id="m"><circle cx="32" cy="32" r="24" fill="#fff"/><circle cx="43" cy="25" r="20" fill="#000"/></mask></defs><rect width="64" height="64" fill="currentColor" mask="url(#m)"/></svg>
+<span>z</span><span>z</span><span>z</span>
+</div>
 {{end}}
 
 {{define "error"}}{{if .Err}}<p class="error" role="alert">{{.Err}}</p>{{end}}{{end}}

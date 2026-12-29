@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -55,6 +56,23 @@ var pages = func() map[string]*template.Template {
 	}
 	return m
 }()
+
+// version changes whenever a static file, page or recording does, so phones
+// never mix old styling with a new page.
+var version = func() string {
+	h := sha256.New()
+	fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := files.ReadFile(p)
+			h.Write([]byte(p))
+			h.Write(b)
+		}
+		return err
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10]
+}()
+
+func (a *App) Version() string { return version }
 
 // view is what every page template receives.
 type view struct {
@@ -145,8 +163,23 @@ func (a *App) Handler() http.Handler {
 	st, _ := fs.Sub(files, "static")
 	fsrv := http.StripPrefix("/static/", http.FileServerFS(st))
 	m.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// A versioned address never changes its content; anything else might.
+		if r.URL.Query().Get("v") == version {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+		}
+		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		fsrv.ServeHTTP(w, r)
+	})
+	// A service worker only controls pages at or below its own address.
+	m.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := files.ReadFile("static/sw.js")
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(bytes.ReplaceAll(b, []byte("__V__"), []byte(version)))
 	})
 	// Browsers and phones look for these at the top level.
 	for _, f := range []string{"favicon.ico", "apple-touch-icon.png"} {

@@ -43,7 +43,8 @@ section{margin-top:3rem}
 .landing h1{font-size:clamp(2.5rem,11.5vw,3.75rem);line-height:1.04;font-weight:400;letter-spacing:-.025em}
 .landing .try{margin-top:0}
 .landing .try h1{font-size:min(9.2vw,3.25rem);line-height:1.1;white-space:nowrap}
-.landing .try h1+p{text-wrap:balance}
+.landing .try h1+p{font-size:min(3.95vw,1.0625rem);white-space:nowrap}
+.sleeping p{text-wrap:balance}
 .headline{font-size:clamp(2.125rem,9.5vw,3.25rem);line-height:1.08;font-weight:400;letter-spacing:-.02em}
 .promise{font:400 1.375rem/1.4 Literata,Georgia,serif;margin:1.25rem 0;color:var(--lamp)}
 .how ol{margin:0 0 .875rem;padding-left:1.375rem}
@@ -54,13 +55,30 @@ figcaption{margin-top:.5rem}
 footer{margin-top:4rem;padding-top:1.25rem;border-top:1px solid var(--line)}
 footer a{margin-right:1rem}
 
-/* the lamp: its light is the progress bar */
+/* the lamp: its light is the progress bar. Pull the cord to start. */
 .player{text-align:center;margin:1.75rem 0 1rem;position:relative;z-index:11}
-.lamp-button{position:relative;width:13.5rem;height:13.5rem;border:0;border-radius:50%;background:none;color:var(--on-act);font:700 1.125rem/1.3 Atkinson,system-ui,sans-serif;cursor:pointer;padding:0}
-.lamp-button:focus-visible{border-radius:50%}
-.glow{position:absolute;inset:0;border-radius:50%;background:var(--lamp);box-shadow:0 0 5rem 1rem rgb(244 198 107/.35);transform:scale(var(--lit,1));opacity:var(--lit-o,1);transition:transform 1s linear,opacity 1s linear}
-.lamp-label{position:relative;transition:color .8s}
-.low .lamp-label{color:var(--linen)}
+.lamp-button{position:relative;display:block;width:15rem;margin:0 auto;border:0;background:none;color:#2a1424;font:700 1.375rem/1.3 Atkinson,system-ui,sans-serif;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+.lamp-button svg{display:block;width:100%;overflow:visible;pointer-events:none}
+.unlit{fill:#5b3a50;stroke:#5b3a50;stroke-width:10;stroke-linejoin:round}
+.unlit.lit{fill:var(--lamp);stroke:var(--lamp)}
+.lit{opacity:var(--lit-o,1);transition:opacity 1s linear}
+/* The unlit parts darken with the light. Mixed with black, not faded, so nothing shows through. */
+.lamp-button{--k:calc(22% + 78%*var(--lit-o,1))}
+.metal{fill:#9a7086;fill:color-mix(in srgb,#9a7086 var(--k),#000)}
+.cord{fill:#e3c9d3;stroke:#e3c9d3;fill:color-mix(in srgb,#e3c9d3 var(--k),#000);stroke:color-mix(in srgb,#e3c9d3 var(--k),#000)}
+.unlit:not(.lit){fill:color-mix(in srgb,#5b3a50 var(--k),#000);stroke:color-mix(in srgb,#5b3a50 var(--k),#000)}
+.off .lit{opacity:0;transition:none}
+.off .lamp-button{--k:12%}
+.off .lamp-label{visibility:hidden}
+.cord{transform:translateY(var(--pull,0));transition:transform .28s cubic-bezier(.3,1.7,.5,1)}
+.pulling .cord{transition:none}
+.tug .cord{transform:translateY(22px);transition-duration:.09s}
+/* Only the cord itself takes a downward drag, so the page still scrolls from the lamp. */
+.grip{position:absolute;left:60%;top:48%;width:22%;height:36%;touch-action:none}
+.lamp-label{position:absolute;left:0;right:0;top:27%;transition:color .8s;pointer-events:none}
+.low .lamp-label{color:#e6d3cb}
+.playing .lamp-button:focus-visible{outline-color:#6b4a5d}
+.lamp-button:focus-visible{outline-offset:.5rem;border-radius:1rem}
 .cue{font-family:Literata,Georgia,serif;font-size:1.25rem;line-height:1.45;min-height:5.8em;margin:1.25rem auto 0;max-width:22rem;text-wrap:balance;opacity:0;transition:opacity 1.2s}
 .cue.on{opacity:.85}
 .player:not(.playing) .cue{min-height:0;margin:0}
@@ -73,18 +91,37 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 .transcript{margin:0;text-align:center}
 .transcript summary{display:inline-block;list-style:none;font-size:.8125rem;padding:.5rem .75rem}
 .transcript summary::-webkit-details-marker,.about summary::-webkit-details-marker{display:none}
-/* Two links on one line. The summaries are lifted out of the flow, so whichever
-   one opens gets the full width underneath both. */
-.more{position:relative;padding-top:2.75rem}
+.more{text-align:center}
 .more details{margin:0}
-.more summary{position:absolute;top:0;list-style:none;font-size:.9375rem;line-height:1.5;padding:.625rem .75rem;white-space:nowrap}
-.more .transcript summary{right:calc(50% - .625rem)}
-.more .about summary{left:calc(50% + .625rem)}
+.more summary{display:inline-block;list-style:none;font-size:.9375rem;line-height:1.5;padding:.625rem .75rem}
 .more details[open] summary{color:var(--lamp)}
+.about section{text-align:left}
 .about section:first-of-type{margin-top:1.25rem}
 .about section:last-of-type{margin-bottom:2rem}
 .landing .offer{margin-top:2rem}
 .transcript p{font-family:Literata,Georgia,serif;font-size:1.125rem}
+
+/* after the minute: the page sleeps for eight hours */
+.sleeping{display:none}
+.asleep .sleeping{display:block;margin-top:0;text-align:center}
+.asleep .try{display:none}
+.asleep body.lamp{--ink:#b39aa3;--soft:#8b7780;--line:#3a2a33;--act:#8b7780}
+.asleep body.lamp:has(.landing){background:#000}
+.asleep .landing .button{background:none;border:1px solid var(--line);color:var(--ink)}
+.asleep .promise{color:var(--ink)}
+.asleep .bubble{background:#1d1219}
+.sleeping .quiet{justify-content:center}
+.zzz{position:relative;width:6rem;height:6rem;margin:3.5rem auto 2rem;color:#8a6b3c}
+.zzz svg{display:block}
+.zzz span{position:absolute;font:500 1.25rem/1 Literata,Georgia,serif;color:#a98a5c;left:62%;top:30%;opacity:0;animation:drift 7.5s ease-out infinite}
+.zzz span:nth-of-type(2){font-size:1.75rem;animation-delay:2.5s}
+.zzz span:nth-of-type(3){font-size:2.375rem;animation-delay:5s}
+@keyframes drift{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}75%{opacity:.5}100%{opacity:0;transform:translate(3rem,-5rem)}}
+.end .zzz{margin:0 0 2rem}
+
+.landing .install:not([hidden]){margin-top:1rem;text-align:center}
+.install .quiet{justify-content:center;margin:0}
+.install-how{color:var(--soft)}
 
 /* tonight */
 .middle{min-height:calc(100svh - 4.5rem);display:flex;flex-direction:column;justify-content:center}
@@ -149,4 +186,5 @@ th{color:var(--soft);font-weight:400}
 .msg time{font-size:.8125rem;color:var(--soft)}
 .reply{max-width:26rem;display:grid;grid-template-columns:1fr auto;gap:0 .5rem;margin-bottom:1rem}
 .reply label{grid-column:1/-1}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}
+.zzz span{animation:none;opacity:.8}.zzz span:nth-of-type(2){transform:translate(1.25rem,-1.5rem)}.zzz span:nth-of-type(3){transform:translate(2.75rem,-3.5rem)}}

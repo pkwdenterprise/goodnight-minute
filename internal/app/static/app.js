@@ -21,6 +21,61 @@ function tell(url, fields) {
 const open = document.querySelector("[data-open]");
 if (open && document.visibilityState === "visible") tell(open.dataset.open, { action: "open" });
 
+// After the minute, the home page stays dark for eight hours.
+const root = document.documentElement;
+const theme = document.querySelector('meta[name="theme-color"]');
+const daylight = theme?.content;
+let alarm;
+
+function sleep(until) {
+  root.classList.add("asleep");
+  if (theme) theme.content = "#000000";
+  const at = document.querySelector(".wake-time");
+  if (at) at.textContent = "at " + new Date(until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  scrollTo(0, 0);
+  clearTimeout(alarm);
+  alarm = setTimeout(wake, until - Date.now());
+}
+
+function wake() {
+  clearTimeout(alarm);
+  try { localStorage.removeItem("asleep-until"); } catch {}
+  root.classList.remove("asleep");
+  if (theme) theme.content = daylight;
+}
+
+if (document.querySelector(".sleeping")) {
+  if (sleepUntil() > Date.now()) sleep(sleepUntil());
+  // Timers stop while a phone is locked, so look again when it's picked up.
+  document.addEventListener("visibilitychange", () => {
+    if (root.classList.contains("asleep") && sleepUntil() && sleepUntil() <= Date.now()) wake();
+  });
+  document.querySelector(".again").addEventListener("click", () => {
+    wake();
+    document.querySelector(".lamp-button").click();
+  });
+}
+
+// A soft switch click, made on the spot so there is nothing to download.
+let sound;
+function click() {
+  try {
+    sound ||= new AudioContext();
+    sound.resume();
+    const n = Math.round(sound.sampleRate * 0.03);
+    const buffer = sound.createBuffer(1, n, sound.sampleRate);
+    const d = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.09));
+    const source = new AudioBufferSourceNode(sound, { buffer });
+    const tone = new BiquadFilterNode(sound, { type: "bandpass", frequency: 1500, Q: 0.8 });
+    const gain = new GainNode(sound, { gain: 0.22 });
+    source.connect(tone).connect(gain).connect(sound.destination);
+    source.start();
+  } catch {} // the click is a nicety
+}
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
 for (const box of document.querySelectorAll(".player")) {
   const button = box.querySelector(".lamp-button");
   const label = box.querySelector(".lamp-label");
@@ -32,14 +87,14 @@ for (const box of document.querySelectorAll(".player")) {
   let audio, shade, lock, shown;
 
   const reset = () => {
-    box.classList.remove("playing", "low");
+    box.classList.remove("playing", "low", "off");
     cue.classList.remove("on");
-    box.style.removeProperty("--lit");
     box.style.removeProperty("--lit-o");
     shade.remove();
     shade = null;
     shown = undefined;
-    label.textContent = "Start the minute";
+    label.textContent = "Start";
+    button.setAttribute("aria-label", "Start the minute");
     lock?.release?.().catch(() => {});
     lock = null;
   };
@@ -47,9 +102,8 @@ for (const box of document.querySelectorAll(".player")) {
   const frame = () => {
     if (!shade) return;
     const part = Math.min(1, audio.currentTime / (audio.duration || 60));
-    box.style.setProperty("--lit", (1 - part * 0.85).toFixed(3));
-    box.style.setProperty("--lit-o", (1 - part * 0.9).toFixed(3));
-    box.classList.toggle("low", part > 0.35); // light lettering once the lamp is dim
+    box.style.setProperty("--lit-o", (1 - part * 0.92).toFixed(3));
+    box.classList.toggle("low", part > 0.52); // light lettering once the lamp is dim
     shade.style.opacity = (0.35 + part * 0.62).toFixed(3);
     const now = cues.findLast((c) => c.At <= audio.currentTime);
     if (now && now !== shown) {
@@ -59,17 +113,59 @@ for (const box of document.querySelectorAll(".player")) {
     }
   };
 
+  const tug = () => {
+    click();
+    button.classList.add("tug");
+    setTimeout(() => button.classList.remove("tug"), 130);
+  };
+
   const finish = async () => {
+    // The lamp switches itself off: a click, then a moment of real dark.
+    tug();
+    box.classList.add("off");
+    cue.classList.remove("on");
+    await pause(1400);
+    if (!shade) return;
     if (post) {
       await tell(post, { action: "done" });
       location.replace(post + "?go=goodnight");
       return;
     }
-    reset();
-    note.textContent = "That's the whole thing.";
+    try { localStorage.setItem("asleep-until", Date.now() + 8 * 60 * 60 * 1000); } catch {}
+    reset(); // also lets the screen switch itself off
+    sleep(Date.now() + 8 * 60 * 60 * 1000);
   };
 
-  button.addEventListener("click", async () => {
+  // The cord can be dragged down like a real one. A tap anywhere on the lamp
+  // does the same, and so does the keyboard.
+  const grip = box.querySelector(".grip");
+  let from = null, ignore = 0;
+  grip.addEventListener("pointerdown", (e) => {
+    from = e.clientY;
+    grip.setPointerCapture(e.pointerId);
+    button.classList.add("pulling");
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (from !== null) button.style.setProperty("--pull", Math.max(0, Math.min(34, e.clientY - from)) + "px");
+  });
+  const release = (e) => {
+    if (from === null) return;
+    const pulled = e.clientY - from;
+    from = null;
+    button.classList.remove("pulling");
+    button.style.removeProperty("--pull");
+    if (e.type === "pointerup" && pulled > 12) {
+      ignore = Date.now() + 400; // some browsers also send a click for the drag
+      toggle();
+    }
+  };
+  grip.addEventListener("pointerup", release);
+  grip.addEventListener("pointercancel", release);
+  button.addEventListener("click", () => { if (Date.now() > ignore) toggle(); });
+
+  const toggle = async () => {
+    if (box.classList.contains("off")) return; // already switching itself off
+    tug();
     note.textContent = "";
     if (shade) { // stop
       audio.pause();
@@ -88,16 +184,49 @@ for (const box of document.querySelectorAll(".player")) {
     requestAnimationFrame(() => shade?.classList.add("on"));
     box.classList.add("playing");
     label.textContent = "Stop";
+    button.setAttribute("aria-label", "Stop");
     try {
       await audio.play();
     } catch (e) {
       if (!shade) return; // stopped before it began
       reset();
-      note.textContent = "The audio didn't load. You can read it instead, just below.";
+      note.textContent = "The sound didn't load. Here are the words instead.";
+      const words = document.querySelector(".transcript");
+      words.closest("[hidden]")?.removeAttribute("hidden");
+      words.open = true;
       return;
     }
     if (post) tell(post, { action: "start", path: path, clip: box.dataset.clip });
     // Without this the phone locks itself mid-minute and may cut the sound.
-    lock = await navigator.wakeLock?.request("screen").catch(() => null);
+    const held = await navigator.wakeLock?.request("screen").catch(() => null);
+    if (shade) lock = held;
+    else held?.release().catch(() => {}); // stopped while we were asking
+  };
+}
+
+// Installing. Android and desktop browsers offer a prompt; iPhones only have the
+// Share menu, so there the button explains it.
+const install = document.querySelector(".install");
+if (install) {
+  navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const apple = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let offer;
+  if (apple && !installed) install.hidden = false;
+  addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    offer = e;
+    install.hidden = false;
+  });
+  addEventListener("appinstalled", () => { install.hidden = true; });
+  install.querySelector("button").addEventListener("click", async () => {
+    if (!offer) {
+      install.querySelector(".install-how").hidden = false;
+      return;
+    }
+    offer.prompt();
+    await offer.userChoice;
+    offer = null;
+    install.hidden = true;
   });
 }
