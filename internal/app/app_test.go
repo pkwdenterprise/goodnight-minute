@@ -547,3 +547,16 @@ func TestIcons(t *testing.T) {
 		}
 	}
 }
+
+func TestAfterTheMinuteOnlyTheMoon(t *testing.T) {
+	r := newRig(t, "2027-01-02 12:00")
+	r.start()
+	link := tokRE.FindString(r.until("2027-01-02 22:30")[0].Link)
+	_, b := r.post(link, url.Values{"action": {"start"}, "path": {"guide"}, "clip": {"breathing-a"}})
+	if !strings.Contains(b, `class="moon"`) || strings.Contains(b, "<p") {
+		t.Fatal(b)
+	}
+	if _, b = r.post(link, url.Values{"action": {"start"}, "path": {"mine"}, "ritual": {"read two pages"}}); strings.Contains(b, `class="moon"`) || !strings.Contains(b, "read two pages") {
+		t.Fatal(b)
+	}
+}

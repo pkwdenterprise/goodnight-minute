@@ -30,8 +30,6 @@ let alarm;
 function sleep(until) {
   root.classList.add("asleep");
   if (theme) theme.content = "#000000";
-  const at = document.querySelector(".wake-time");
-  if (at) at.textContent = "at " + new Date(until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   scrollTo(0, 0);
   clearTimeout(alarm);
   alarm = setTimeout(wake, until - Date.now());
@@ -51,8 +49,8 @@ if (document.querySelector(".sleeping")) {
     if (root.classList.contains("asleep") && sleepUntil() && sleepUntil() <= Date.now()) wake();
   });
   document.querySelector(".again").addEventListener("click", () => {
+    document.querySelector(".moon").open = false;
     wake();
-    document.querySelector(".lamp-button").click();
   });
 }
 
@@ -87,11 +85,18 @@ for (const box of document.querySelectorAll(".player")) {
   let audio, shade, lock, shown;
 
   const reset = () => {
-    box.classList.remove("playing", "low", "off");
+    box.classList.remove("playing", "off");
+    root.classList.remove("minute");
+    box.style.removeProperty("transform");
+    for (const el of quieted) el.inert = false;
+    quieted = [];
+    if (theme) theme.content = daylight;
     cue.classList.remove("on");
     box.style.removeProperty("--lit-o");
-    shade.remove();
+    const old = shade;
     shade = null;
+    old.classList.remove("on");
+    setTimeout(() => old.remove(), 900);
     shown = undefined;
     label.textContent = "Start";
     button.setAttribute("aria-label", "Start the minute");
@@ -99,12 +104,41 @@ for (const box of document.querySelectorAll(".player")) {
     lock = null;
   };
 
+  // The room's color, then black.
+  const room = document.body.classList.contains("dim") ? [44, 23, 39] : [74, 39, 64];
+  const dark = (part) => {
+    const color = `rgb(${room.map((c) => Math.round(c * (1 - part))).join(" ")})`;
+    shade.style.backgroundColor = color;
+    if (theme) theme.content = color;
+  };
+
+  // Put the lamp and the words in the middle of the screen, wherever the page
+  // was scrolled to. offsetTop ignores the move itself.
+  const place = () => {
+    if (!shade) return;
+    let top = -scrollY;
+    for (let el = box; el; el = el.offsetParent) top += el.offsetTop;
+    const h = box.offsetHeight;
+    const scale = Math.min(1, innerHeight / (h + 32));
+    box.style.transform = `translateY(${Math.round((innerHeight - h) / 2 - top)}px) scale(${scale.toFixed(3)})`;
+  };
+  addEventListener("resize", place);
+
+  // Hidden things shouldn't be reachable by keyboard or read aloud either.
+  let quieted = [];
+  const quiet = () => {
+    for (let el = box; el !== document.body; el = el.parentElement) {
+      for (const other of el.parentElement.children) {
+        if (other !== el && !other.inert && other !== shade) { other.inert = true; quieted.push(other); }
+      }
+    }
+  };
+
   const frame = () => {
     if (!shade) return;
     const part = Math.min(1, audio.currentTime / (audio.duration || 60));
     box.style.setProperty("--lit-o", (1 - part * 0.92).toFixed(3));
-    box.classList.toggle("low", part > 0.52); // light lettering once the lamp is dim
-    shade.style.opacity = (0.35 + part * 0.62).toFixed(3);
+    dark(part);
     const now = cues.findLast((c) => c.At <= audio.currentTime);
     if (now && now !== shown) {
       shown = now;
@@ -123,6 +157,7 @@ for (const box of document.querySelectorAll(".player")) {
     // The lamp switches itself off: a click, then a moment of real dark.
     tug();
     box.classList.add("off");
+    dark(1);
     cue.classList.remove("on");
     await pause(1400);
     if (!shade) return;
@@ -181,8 +216,12 @@ for (const box of document.querySelectorAll(".player")) {
     shade = document.createElement("div");
     shade.className = "shade";
     document.body.append(shade);
+    dark(0);
     requestAnimationFrame(() => shade?.classList.add("on"));
     box.classList.add("playing");
+    root.classList.add("minute");
+    quiet();
+    place();
     label.textContent = "Stop";
     button.setAttribute("aria-label", "Stop");
     try {

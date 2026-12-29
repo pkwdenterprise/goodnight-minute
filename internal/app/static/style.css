@@ -44,7 +44,6 @@ section{margin-top:3rem}
 .landing .try{margin-top:0}
 .landing .try h1{font-size:min(9.2vw,3.25rem);line-height:1.1;white-space:nowrap}
 .landing .try h1+p{font-size:min(3.95vw,1.0625rem);white-space:nowrap}
-.sleeping p{text-wrap:balance}
 .headline{font-size:clamp(2.125rem,9.5vw,3.25rem);line-height:1.08;font-weight:400;letter-spacing:-.02em}
 .promise{font:400 1.375rem/1.4 Literata,Georgia,serif;margin:1.25rem 0;color:var(--lamp)}
 .how ol{margin:0 0 .875rem;padding-left:1.375rem}
@@ -69,23 +68,27 @@ footer a{margin-right:1rem}
 .unlit:not(.lit){fill:color-mix(in srgb,#5b3a50 var(--k),#000);stroke:color-mix(in srgb,#5b3a50 var(--k),#000)}
 .off .lit{opacity:0;transition:none}
 .off .lamp-button{--k:12%}
-.off .lamp-label{visibility:hidden}
+
 .cord{transform:translateY(var(--pull,0));transition:transform .28s cubic-bezier(.3,1.7,.5,1)}
 .pulling .cord{transition:none}
 .tug .cord{transform:translateY(22px);transition-duration:.09s}
 /* Only the cord itself takes a downward drag, so the page still scrolls from the lamp. */
 .grip{position:absolute;left:60%;top:48%;width:22%;height:36%;touch-action:none}
-.lamp-label{position:absolute;left:0;right:0;top:27%;transition:color .8s;pointer-events:none}
-.low .lamp-label{color:#e6d3cb}
-.playing .lamp-button:focus-visible{outline-color:#6b4a5d}
+.lamp-label{position:absolute;left:0;right:0;top:27%;transition:opacity .6s;pointer-events:none}
+.playing .lamp-label{opacity:0}
+.playing .lamp-button:focus-visible{outline:0}
 .lamp-button:focus-visible{outline-offset:.5rem;border-radius:1rem}
 .cue{font-family:Literata,Georgia,serif;font-size:1.25rem;line-height:1.45;min-height:5.8em;margin:1.25rem auto 0;max-width:22rem;text-wrap:balance;opacity:0;transition:opacity 1.2s}
 .cue.on{opacity:.85}
 .player:not(.playing) .cue{min-height:0;margin:0}
 .player-note:empty{display:none}
 .player-note{color:var(--soft)}
-.shade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10;transition:opacity 1s linear}
-.shade.on{pointer-events:auto}
+/* While the minute plays, this covers everything but the lamp and the words. Its
+   color goes from the room's to black along with the light. */
+.shade{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:10;transition:opacity .9s ease,background-color 1s linear}
+.shade.on{opacity:1;pointer-events:auto}
+.minute body{overflow:hidden}
+.player{transition:transform .9s ease}
 details{margin:1rem 0}
 summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underline;text-underline-offset:.2em}
 .transcript{margin:0;text-align:center}
@@ -101,23 +104,23 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 .landing .offer{margin-top:2rem}
 .transcript p{font-family:Literata,Georgia,serif;font-size:1.125rem}
 
-/* after the minute: the page sleeps for eight hours */
+/* after the minute: the moon and nothing else. Tapping it shows one way back. */
 .sleeping{display:none}
-.asleep .sleeping{display:block;margin-top:0;text-align:center}
-.asleep .try{display:none}
-.asleep body.lamp{--ink:#b39aa3;--soft:#8b7780;--line:#3a2a33;--act:#8b7780}
-.asleep body.lamp:has(.landing){background:#000}
-.asleep .landing .button{background:none;border:1px solid var(--line);color:var(--ink)}
-.asleep .promise{color:var(--ink)}
-.asleep .bubble{background:#1d1219}
-.sleeping .quiet{justify-content:center}
-.zzz{position:relative;width:6rem;height:6rem;margin:3.5rem auto 2rem;color:#8a6b3c}
+.asleep .sleeping,.sleeping.awake{display:block}
+.asleep .landing>:not(.sleeping){display:none}
+.asleep body.lamp,.asleep body.lamp:has(.landing){--ink:#b39aa3;--act:#8b7780;background:#000}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.moon{margin:0;position:fixed;inset:0}
+.moon summary{position:absolute;inset:0;display:grid;place-items:center;list-style:none;padding:0;-webkit-tap-highlight-color:transparent}
+.moon summary::-webkit-details-marker{display:none}
+.moon summary:focus-visible{outline-offset:-6px}
+.moon button,.moon a{position:absolute;left:50%;top:calc(50% + 7rem);transform:translateX(-50%);white-space:nowrap;padding:.75rem 1rem;border:0;background:none;color:#8b7780;font:inherit;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
+.zzz{position:relative;width:6rem;height:6rem;margin:0;color:#8a6b3c}
 .zzz svg{display:block}
 .zzz span{position:absolute;font:500 1.25rem/1 Literata,Georgia,serif;color:#a98a5c;left:62%;top:30%;opacity:0;animation:drift 7.5s ease-out infinite}
 .zzz span:nth-of-type(2){font-size:1.75rem;animation-delay:2.5s}
 .zzz span:nth-of-type(3){font-size:2.375rem;animation-delay:5s}
 @keyframes drift{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}75%{opacity:.5}100%{opacity:0;transform:translate(3rem,-5rem)}}
-.end .zzz{margin:0 0 2rem}
 
 .landing .install:not([hidden]){margin-top:1rem;text-align:center}
 .install .quiet{justify-content:center;margin:0}

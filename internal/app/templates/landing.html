@@ -9,10 +9,9 @@
 <div hidden>{{template "transcript" .}}</div>
 </section>
 <section class="sleeping">
-{{template "zzz"}}
-<h1>Now go to sleep</h1>
-<p>Put the phone down. The lamp comes back on <span class="wake-time">in eight hours</span>.</p>
-<p class="quiet"><button type="button" class="again">Play again</button></p>
+<h1 class="unseen">Goodnight. Time to sleep.</h1>
+<details class="moon"><summary aria-label="Sleeping. Show a way back.">{{template "zzz"}}</summary>
+<button type="button" class="again">Turn the lamp back on</button></details>
 </section>
 
 <div class="more">
