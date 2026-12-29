@@ -115,10 +115,10 @@ func (a *App) Handler() http.Handler {
 		a.render(w, 200, "joined", view{Title: "Check your texts", Light: "dim", NoIndex: true})
 	})
 	m.HandleFunc("GET /privacy", func(w http.ResponseWriter, r *http.Request) {
-		a.render(w, 200, "privacy", view{Title: "Privacy", Light: "lamp"})
+		a.render(w, 200, "privacy", view{Title: "Privacy policy", Light: "lamp"})
 	})
 	m.HandleFunc("GET /terms", func(w http.ResponseWriter, r *http.Request) {
-		a.render(w, 200, "terms", view{Title: "Text message terms", Light: "lamp"})
+		a.render(w, 200, "terms", view{Title: "Terms", Light: "lamp"})
 	})
 	m.HandleFunc("GET /n/{tok}", a.link(a.nightPage))
 	m.HandleFunc("POST /n/{tok}", a.link(a.nightAct))
@@ -203,7 +203,7 @@ func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
 	c, _ := pilot.ClipByID("breathing-a")
-	a.render(w, 200, "landing", view{Title: "One minute to unwind", Light: "lamp", Data: src, Clip: c, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -217,6 +217,15 @@ func (a *App) countSource(src, event string) {
 		src = "other"
 	}
 	a.St.Count(src, event)
+}
+
+// Preview is true until texting is set up. The signup form is then readable but
+// not usable, because number reviewers need to see where people agree.
+func (a *App) Preview() bool { return a.SMS == nil }
+
+// Waitlist reports whether signup could still open later.
+func (a *App) Waitlist() bool {
+	return a.Now().In(pilot.Loc("America/New_York")).Format("2006-01-02") <= a.Pilot.EnrollClose
 }
 
 // closed returns why signup is closed, or "".
@@ -241,7 +250,7 @@ type joinData struct {
 }
 
 func (a *App) joinView(p pilot.Participant, d joinData, msg string) view {
-	return view{Title: "Join the pilot", Light: "lamp", P: p, Data: d, Err: msg, Note: a.closed()}
+	return view{Title: "Start your evening ritual", Light: "lamp", P: p, Data: d, Err: msg, Note: a.closed()}
 }
 
 func (a *App) joinForm(w http.ResponseWriter, r *http.Request) {

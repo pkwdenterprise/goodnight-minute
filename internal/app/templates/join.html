@@ -1,7 +1,8 @@
 {{define "main"}}
 <p class="name"><a href="/">The Goodnight Minute</a></p>
-<h1>Join the free January pilot</h1>
-{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}
+<h1>Start your evening ritual</h1>
+{{if .Note}}<p class="closed">{{.Note}}{{if .A.Preview}} This is the form you'll fill in.{{end}}</p>{{end}}
+{{if or (not .Note) .A.Preview}}
 <p class="lede">About two minutes. You can change any of this later by texting SETTINGS.</p>
 {{template "error" .}}
 <form method="post" action="/join" class="long">
@@ -22,8 +23,8 @@
 <label for="phone">US mobile number</label>
 <input type="tel" id="phone" name="phone" autocomplete="tel-national" inputmode="tel" value="{{.Data.Phone}}" required>
 <label class="row"><input type="checkbox" name="adult" value="1" required{{if .Data.Adult}} checked{{end}}><span>I'm 18 or older and in the US.</span></label>
-<label class="row"><input type="checkbox" name="consent" value="1" required{{if .Data.Consent}} checked{{end}}><span>I agree to get automated texts from The Goodnight Minute at this number: one each evening at the time I chose, even if that is after 9 PM, and one each morning only if I turned that on above. Consent isn't required to buy anything. Message and data rates may apply. Reply STOP to end or HELP for help. See the <a href="/terms">terms</a> and <a href="/privacy">privacy notice</a>.</span></label>
-<button class="button">Text me to confirm</button>
+<label class="row"><input type="checkbox" name="consent" value="1" required{{if .Data.Consent}} checked{{end}}><span>I agree to get automated texts from The Goodnight Minute at this number: one each evening at the time I chose, even if that is after 9 PM, and one each morning only if I turned that on above. Consent isn't required to buy anything. Message and data rates may apply. Reply STOP to end or HELP for help. See the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.</span></label>
+<button class="button"{{if .Note}} disabled{{end}}>Text me to confirm</button>
 <p class="hint">Free through {{day .EndDate}}. No card. {{.A.Price}} a month from February 1 only if you sign up for it separately.</p>
 </section>
 </form>

@@ -1,18 +1,28 @@
 {{define "main"}}
 <p class="name"><a href="/">The Goodnight Minute</a></p>
-<h1>Privacy</h1>
+<h1>Privacy policy</h1>
 <div class="prose">
+<p>In effect from December 29, 2026. This covers The Goodnight Minute website and text messages.</p>
 <h2>What we keep</h2>
 <p>Your mobile number, encrypted, with the date you agreed to be texted. Your time zone, text times, quiet hours and ritual choices. When texts were sent and whether they arrived. Which ritual you started, and the answers you choose to give.</p>
+<p>If you email us, we use your address only to reply, or to tell you when signup opens if you asked.</p>
 <p>Your number is stored separately from your activity. The two are linked only by a random code.</p>
 <h2>What we don't keep</h2>
 <p>Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access. Other text replies you send, beyond acting on them.</p>
+<h2>How we use it</h2>
+<p>To send the texts you asked for, show the ritual you prefer, answer your replies, and learn whether the service helps. We don't use it for advertising.</p>
 <h2>AI</h2>
 <p>None is used in this pilot. Suggestions follow a few fixed rules, and every line you hear or read was written in advance.</p>
 <h2>Who else handles it</h2>
-<p>Twilio delivers the texts and keeps its own delivery records. {{if .A.Hosts}}{{.A.Hosts}} run the site and database for us.{{end}} We don't sell or share your information, and we don't share your number or your text consent with anyone for marketing. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
+<p>Twilio delivers the texts and keeps its own delivery records. {{if .A.Hosts}}{{.A.Hosts}} run the site and database for us.{{end}} They may use it only to provide those services.</p>
+<p><b>We never sell, rent or share your mobile number, or your consent to be texted, with third parties or affiliates for their marketing or promotional purposes.</b></p>
+<p>We would hand over information if the law required it. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
 <h2>When it goes</h2>
 <p>Text DELETE at any time, or use Settings. If you never confirm your number, we delete it after two days. After the pilot ends on {{day .EndDate}}, numbers and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
+<h2>Your choices</h2>
+<p>Reply STOP to end the texts, or SETTINGS to change what we keep. Write to us if you'd like a copy of your information. The service is for adults in the US, and we don't knowingly keep anything about anyone under 18.</p>
+<h2>Changes</h2>
+<p>If this policy changes, we'll update the date above. We'll ask you first before using your number for anything new.</p>
 <h2>Questions</h2>
 <p>Write to {{.A.Operator}} at <a href="mailto:{{.A.Support}}">{{.A.Support}}</a>.</p>
 </div>

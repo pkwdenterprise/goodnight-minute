@@ -524,6 +524,13 @@ func TestTwoCopiesSendOneText(t *testing.T) {
 func TestSiteBeforeTexting(t *testing.T) {
 	r := newRig(t, "2027-01-02 12:00")
 	r.a.SMS = nil
+	// Number reviewers must be able to see the consent box and the policy.
+	if _, b := r.get("/join"); !strings.Contains(b, `name="consent"`) || !strings.Contains(b, "disabled>Text me") {
+		t.Fatal("signup form hidden")
+	}
+	if _, b := r.get("/privacy"); !strings.Contains(b, "third parties or affiliates") {
+		t.Fatal("non-sharing statement missing")
+	}
 	if c, b := r.get("/"); c != 200 || !strings.Contains(b, "open yet. Check back soon") {
 		t.Fatal(c)
 	}
