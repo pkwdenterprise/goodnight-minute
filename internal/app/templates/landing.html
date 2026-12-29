@@ -6,6 +6,10 @@
 <h1>Unwind for a minute</h1>
 <p>Pull the cord. The light fades as you settle.</p>
 {{template "player" .}}
+<div class="lengths" role="radiogroup" aria-label="How long">
+<label><input type="radio" name="length" value="{{.Clip.ID}}" data-cues="{{json .Clip.Cues}}" checked><span>1 minute</span></label>
+<label><input type="radio" name="length" value="{{.Long.ID}}" data-cues="{{json .Long.Cues}}"><span>3 minutes</span></label>
+</div>
 <div hidden>{{template "transcript" .}}</div>
 </section>
 <section class="sleeping">

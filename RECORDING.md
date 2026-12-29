@@ -1,6 +1,6 @@
 # Recording guide
 
-Nine one-minute recordings. The home page plays `body-breath.mp3`, so record that one first. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
+Nine one-minute recordings and one of three minutes. The home page plays `body-breath.mp3` and `body-breath-long.mp3`, so record those first. Both play a computer-voice draft until then. Until a file exists, that clip plays a soft placeholder tone and its lines appear on screen.
 
 - Save each as a mono MP3 of about 60 seconds, 64 kbps or higher, under the exact file name, in `internal/app/audio/`.
 - Start each line at the time shown, because the same times drive the on-screen words. Leave the gaps silent.
@@ -48,6 +48,39 @@ One breath for each part of the body: four seconds in, six seconds out. Say each
 | 0:44 | Out, and let it all soften. |
 | 0:50 | Now feel your whole body, heavy and still. |
 | 0:55 | Rest there. Set the phone down. Goodnight. |
+
+## Feet to face, slowly (`body-breath-long.mp3`, three minutes)
+
+| Start | Line |
+|---|---|
+| 0:00 | Let your eyes close, or rest them on something still. |
+| 0:10 | There's nowhere to be. Let whatever is under you hold you. |
+| 0:20 | Breathe in, slowly. |
+| 0:24 | And breathe out, a little longer. |
+| 0:30 | In again. |
+| 0:34 | And out. |
+| 0:40 | Breathe in. Bring your mind to your feet. |
+| 0:44 | Breathe out, and let them go heavy. |
+| 0:50 | In, to your calves and your knees. |
+| 0:54 | Out, and let them loosen. |
+| 1:00 | In, to your hips. Feel their weight. |
+| 1:04 | Out, and let them sink. |
+| 1:20 | In, to your belly. Feel it rise. |
+| 1:24 | Out, and feel it settle. |
+| 1:30 | In, to your chest. Make a little room. |
+| 1:34 | Out, and let it empty. |
+| 1:40 | In, to your hands. Are they holding on? |
+| 1:44 | Out, and let your fingers open. |
+| 1:50 | In, to your shoulders. Let them lift. |
+| 1:54 | Out, and let them drop. |
+| 2:10 | In, to your jaw. Notice any tightness. |
+| 2:14 | Out, and let your teeth part. |
+| 2:20 | In, to your eyes and your forehead. |
+| 2:24 | Out, and let them smooth over. |
+| 2:30 | Now feel your whole body, from your feet to your face. |
+| 2:40 | Nothing to fix. Nothing to hold. |
+| 2:48 | Rest there, as long as you like. |
+| 2:54 | Set the phone down. Goodnight. |
 
 ## Shoulders first (`tension-a.mp3`)
 

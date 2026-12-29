@@ -79,7 +79,7 @@ for (const box of document.querySelectorAll(".player")) {
   const label = box.querySelector(".lamp-label");
   const cue = box.querySelector(".cue");
   const note = box.querySelector(".player-note");
-  const cues = JSON.parse(box.dataset.cues);
+  let cues = JSON.parse(box.dataset.cues);
   const post = box.dataset.post;
   const path = document.querySelector("[data-path]")?.dataset.path;
   let audio, shade, lock, shown;
@@ -170,6 +170,23 @@ for (const box of document.querySelectorAll(".player")) {
     reset(); // also lets the screen switch itself off
     sleep(Date.now() + 8 * 60 * 60 * 1000);
   };
+
+  // The home page offers a longer version.
+  const lengths = [...document.querySelectorAll(".lengths input")];
+  const choose = () => {
+    const pick = lengths.find((l) => l.checked);
+    if (!pick || box.dataset.clip === pick.value) return;
+    box.dataset.clip = pick.value;
+    box.dataset.src = `/audio/${pick.value}.mp3`;
+    cues = JSON.parse(pick.dataset.cues);
+    audio = null;
+    note.textContent = "";
+    const words = document.querySelector(".transcript");
+    words.querySelectorAll("p").forEach((p) => p.remove());
+    for (const c of cues) words.append(Object.assign(document.createElement("p"), { textContent: c.Text }));
+  };
+  for (const l of lengths) l.addEventListener("change", choose);
+  choose(); // a reload can bring back an earlier choice
 
   // The cord can be dragged down like a real one. A tap anywhere on the lamp
   // does the same, and so does the keyboard.

@@ -83,6 +83,13 @@ footer a{margin-right:1rem}
 .player:not(.playing) .cue{min-height:0;margin:0}
 .player-note:empty{display:none}
 .player-note{color:var(--soft)}
+.lengths{display:flex;justify-content:center;gap:.5rem;margin:0 0 .5rem}
+.lengths label{position:relative;margin:0;font-weight:400}
+.lengths input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.lengths span{display:block;padding:.5rem 1.125rem;border:1px solid var(--line);border-radius:2rem;color:var(--soft)}
+.lengths input:checked+span{border-color:var(--lamp);color:var(--lamp)}
+.lengths input:focus-visible+span{outline:3px solid var(--act);outline-offset:3px}
+
 /* While the minute plays, this covers everything but the lamp and the words. Its
    color goes from the room's to black along with the light. */
 .shade{position:fixed;inset:0;opacity:0;pointer-events:none;z-index:10;transition:opacity .9s ease,background-color 1s linear}

@@ -34,6 +34,9 @@ func ThemeName(id string) string {
 }
 
 func ClipByID(id string) (Clip, bool) {
+	if id == LongScan.ID {
+		return LongScan, true
+	}
 	for _, c := range Clips {
 		if c.ID == id {
 			return c, true
@@ -125,6 +128,39 @@ var Clips = []Clip{
 		{54, "Set the phone down. Goodnight."},
 	}},
 }
+
+// LongScan is the three-minute choice on the home page. It stays out of the
+// nightly rotation, where the promise is one minute.
+var LongScan = Clip{"body-breath-long", "breathing", "Feet to face, slowly", []Cue{
+	{0, "Let your eyes close, or rest them on something still."},
+	{10, "There's nowhere to be. Let whatever is under you hold you."},
+	{20, "Breathe in, slowly."},
+	{24, "And breathe out, a little longer."},
+	{30, "In again."},
+	{34, "And out."},
+	{40, "Breathe in. Bring your mind to your feet."},
+	{44, "Breathe out, and let them go heavy."},
+	{50, "In, to your calves and your knees."},
+	{54, "Out, and let them loosen."},
+	{60, "In, to your hips. Feel their weight."},
+	{64, "Out, and let them sink."},
+	{80, "In, to your belly. Feel it rise."},
+	{84, "Out, and feel it settle."},
+	{90, "In, to your chest. Make a little room."},
+	{94, "Out, and let it empty."},
+	{100, "In, to your hands. Are they holding on?"},
+	{104, "Out, and let your fingers open."},
+	{110, "In, to your shoulders. Let them lift."},
+	{114, "Out, and let them drop."},
+	{130, "In, to your jaw. Notice any tightness."},
+	{134, "Out, and let your teeth part."},
+	{140, "In, to your eyes and your forehead."},
+	{144, "Out, and let them smooth over."},
+	{150, "Now feel your whole body, from your feet to your face."},
+	{160, "Nothing to fix. Nothing to hold."},
+	{168, "Rest there, as long as you like."},
+	{174, "Set the phone down. Goodnight."},
+}}
 
 type RitualIdea struct{ ID, Text string }
 

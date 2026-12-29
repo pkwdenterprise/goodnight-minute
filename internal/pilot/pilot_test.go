@@ -125,9 +125,13 @@ func TestSuggestions(t *testing.T) {
 }
 
 func TestClipsFitTheMinute(t *testing.T) {
-	for _, c := range Clips {
+	for _, c := range append([]Clip{LongScan}, Clips...) {
+		length := 60
+		if c.ID == LongScan.ID {
+			length = 180
+		}
 		for i, q := range c.Cues {
-			end := 60
+			end := length
 			if i+1 < len(c.Cues) {
 				end = c.Cues[i+1].At
 			}

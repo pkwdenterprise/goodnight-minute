@@ -83,6 +83,7 @@ type view struct {
 	P          pilot.Participant
 	N          pilot.Night
 	Clip       pilot.Clip
+	Long       pilot.Clip // home page only
 	Err        string
 	Note       string
 	Data       any
@@ -179,7 +180,7 @@ func (a *App) Handler() http.Handler {
 		b, _ := files.ReadFile("static/sw.js")
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write([]byte(strings.NewReplacer("__V__", version, "__CLIP__", homeClip).Replace(string(b))))
+		w.Write([]byte(strings.NewReplacer("__V__", version, "__CLIP__", homeClip, "__LONG__", pilot.LongScan.ID).Replace(string(b))))
 	})
 	// Browsers and phones look for these at the top level.
 	for _, f := range []string{"favicon.ico", "apple-touch-icon.png"} {
@@ -246,7 +247,7 @@ func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
 	c, _ := pilot.ClipByID(homeClip)
-	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -631,8 +632,8 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	b, err := files.ReadFile("audio/" + c.ID + ".mp3")
-	if err != nil { // not recorded yet: a tone made for this clip, or the general one
-		if b, err = files.ReadFile("audio/" + c.ID + ".tone.mp3"); err != nil {
+	if err != nil { // no recording yet: a draft of this clip, or the general tone
+		if b, err = files.ReadFile("audio/" + c.ID + ".draft.mp3"); err != nil {
 			b, _ = files.ReadFile("audio/placeholder.mp3")
 		}
 	}
@@ -641,7 +642,7 @@ func (a *App) audio(w http.ResponseWriter, r *http.Request) {
 
 // MissingAudio lists recordings that still play the placeholder sound.
 func (a *App) MissingAudio() (out []string) {
-	for _, c := range pilot.Clips {
+	for _, c := range append([]pilot.Clip{pilot.LongScan}, pilot.Clips...) {
 		if _, err := fs.Stat(files, "audio/"+c.ID+".mp3"); err != nil {
 			out = append(out, c.ID+".mp3")
 		}
