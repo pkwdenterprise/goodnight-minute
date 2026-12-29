@@ -152,6 +152,9 @@ func (a *App) Handler() http.Handler {
 		a.St.Count("app", "awake")
 		w.WriteHeader(204)
 	})
+	m.HandleFunc("GET /install", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "install", view{Title: "Add to your home screen", Light: "lamp", NoIndex: true})
+	})
 	m.HandleFunc("GET /question", a.question)
 	m.HandleFunc("POST /on", a.morningOn)
 	m.HandleFunc("GET /remind", a.remindPage)

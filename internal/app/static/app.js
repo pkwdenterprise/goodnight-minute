@@ -278,7 +278,7 @@ if (install) {
   addEventListener("appinstalled", () => { install.hidden = true; });
   install.querySelector("button").addEventListener("click", async () => {
     if (!offer) {
-      install.querySelector(".install-how").hidden = false;
+      location.href = "/install";
       return;
     }
     offer.prompt();
@@ -294,6 +294,27 @@ if (install) {
       await tell("/device", { sub: JSON.stringify(sub), tz: zone });
     }).catch(() => {});
   }
+}
+
+// The steps for this iPhone. Safari never tells a page that its menu is open,
+// so the arrow points at the first button and the moving picture shows the rest.
+const guide = document.querySelector(".iphone");
+if (guide) {
+  const ua = navigator.userAgent;
+  const phone = /iphone|ipod/i.test(ua);
+  const other = /CriOS|FxiOS|EdgiOS|OPT\/|OPiOS|DuckDuckGo|GSA\/|Brave/i.test(ua);
+  const safari = phone && !other ? Number(/Version\/(\d+)/.exec(ua)?.[1] || 0) : 0;
+  guide.hidden = !apple;
+  guide.dataset.safari = safari >= 27 ? "27" : safari === 26 ? "26" : safari ? "18" : phone && !other ? "app" : "0";
+  const elsewhere = document.querySelector(".elsewhere");
+  if (elsewhere) elsewhere.hidden = apple;
+  // Safari tucks its buttons away on the way down, and the arrow goes with them.
+  let last = scrollY;
+  addEventListener("scroll", () => {
+    if (Math.abs(scrollY - last) < 8) return;
+    guide.classList.toggle("away", scrollY > last && scrollY > 40);
+    last = scrollY;
+  }, { passive: true });
 }
 
 const remind = document.querySelector(".remind");

@@ -326,3 +326,12 @@ func TestLongAudioComesInPieces(t *testing.T) {
 		t.Fatal("pieces don't add up")
 	}
 }
+
+func TestInstallPage(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	for _, p := range []string{"/install", "/remind"} {
+		if code, b, _ := do(t, c, r, p, nil); code != 200 || !strings.Contains(b, "Add to Home Screen") || !strings.Contains(b, "</html>") {
+			t.Fatal(p, code)
+		}
+	}
+}

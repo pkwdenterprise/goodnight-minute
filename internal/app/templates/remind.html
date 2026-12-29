@@ -1,20 +1,19 @@
 {{define "main"}}
 <p class="name"><a href="/">The Goodnight Minute</a></p>
-<h1>One gentle reminder each evening</h1>
-{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}
+{{if .Note}}<h1>One gentle reminder each evening</h1>
+<p class="closed">{{.Note}}</p>{{else}}
 <div data-state="install" hidden>
-<p class="lede">On an iPhone, reminders work once this is on your home screen.</p>
-<ol class="steps">
-<li>Tap the <b>Share</b> button in your browser. It may be behind a menu button.</li>
-<li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-<li>Open <b>Goodnight</b> from your home screen and tap <b>Remind me each evening</b>.</li>
-</ol>
-<p class="hint">You need iOS 16.4 or later.</p>
+<h1>First, add it to your home screen</h1>
+<p class="lede">That's how an iPhone lets us remind you.</p>
+{{template "iphone" .}}
+<p>Then tap <b>Remind me each evening</b> in the app. Reminders need iOS 16.4 or later.</p>
 </div>
 <div data-state="unsupported" hidden>
+<h1>One gentle reminder each evening</h1>
 <p class="lede">This browser can't show reminders. Open this page in Chrome on Android, or update your iPhone to iOS 16.4 or later.</p>
 </div>
 <form method="post" action="/remind" class="remind" data-state="form" data-key="{{.A.PushKey}}">
+<h1>One gentle reminder each evening</h1>
 <input type="hidden" name="src" value="{{.Data}}">
 <label for="evening">When would you like to put the phone down?</label>
 <select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
