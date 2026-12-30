@@ -145,7 +145,7 @@ func TestTurnedOffMeansStop(t *testing.T) {
 	if ps[0].Status != pilot.Stopped {
 		t.Fatal(ps[0].Status)
 	}
-	if _, err := r.a.St.Device(ps[0].ID); err == nil {
+	if r.a.St.CountDevices(ps[0].ID) != 0 {
 		t.Fatal("dead address kept")
 	}
 	// Coming back keeps the same history.
@@ -218,7 +218,7 @@ func TestRenewedSubscription(t *testing.T) {
 		t.Fatal(code)
 	}
 	do(t, c, r, "/remind", remindForm(subJSON("one")))
-	if code, _, _ := do(t, c, r, "/device", url.Values{"sub": {subJSON("two")}}); code != 204 {
+	if code, _, _ := do(t, c, r, "/device", url.Values{"sub": {subJSON("two")}, "old": {"https://web.push.apple.com/one"}}); code != 204 {
 		t.Fatal(code)
 	}
 	r.until("2027-01-02 22:30")
@@ -405,8 +405,16 @@ func TestBell(t *testing.T) {
 	if _, _, at := do(t, x, r, "/bell/"+f.got[2].m.ID, nil); !strings.HasSuffix(at, "/remind") {
 		t.Fatal(at)
 	}
+	do(t, c, r, "/bell/clear", url.Values{})
+	if _, b, _ := do(t, c, r, "/bell", nil); strings.Contains(b, "How did last night go?") || !strings.Contains(b, "Nothing here") || !strings.Contains(b, "Today at 10:00 PM") {
+		t.Fatal("not cleared", b)
+	}
+	if ts, _ := r.a.St.MessageTally(); len(ts) != 3 {
+		t.Fatal("clearing the list lost delivery records", ts)
+	}
+	r.until("2027-01-03 09:15")
 	do(t, c, r, "/test", url.Values{"from": {"bell"}})
-	if len(f.got) != 4 {
-		t.Fatal("no test sent")
+	if _, b, _ := do(t, c, r, "/bell", nil); len(f.got) != 4 || !strings.Contains(b, "This is a test") {
+		t.Fatal("no test sent, or not listed")
 	}
 }

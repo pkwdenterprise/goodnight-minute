@@ -291,7 +291,10 @@ if (install) {
     navigator.serviceWorker?.ready.then(async (reg) => {
       const sub = await reg.pushManager.getSubscription()
         || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(install.dataset.key) });
-      await tell("/device", { sub: JSON.stringify(sub), tz: zone });
+      let old = "";
+      try { old = localStorage.getItem("endpoint") || ""; } catch {}
+      const res = await tell("/device", { sub: JSON.stringify(sub), tz: zone, old });
+      if (res?.ok) try { localStorage.setItem("endpoint", sub.endpoint); } catch {}
     }).catch(() => {});
   }
 }
@@ -331,80 +334,12 @@ if (remind) {
     button.textContent = "Turn on reminders";
     if (text) error.scrollIntoView({ block: "center" });
   };
-  // A name and a confirmed number, when signup asks for them.
-  const who = remind.querySelector(".who");
-  const proof = who && remind.elements.proof;
-  const ready = () => { button.disabled = !reg || (who && !proof.value); };
-  if (who) {
-    const { phone, code } = remind.elements;
-    const send = who.querySelector("[data-send]");
-    const told = who.querySelector(".told");
-    const box = who.querySelector(".code");
-    const ask = async (path, fields) => {
-      say("");
-      ready();
-      try {
-        const res = await fetch(path, { method: "POST", body: new URLSearchParams(fields) });
-        return await res.json();
-      } catch {
-        return { error: "That didn't go through. Check your connection and try again." };
-      }
-    };
-    const wrong = (text) => { say(text); ready(); };
-    send.addEventListener("click", async () => {
-      if (!remind.elements.name.reportValidity() || !phone.reportValidity()) return;
-      send.disabled = true;
-      const reply = await ask("/code", { phone: phone.value });
-      if (reply.error) {
-        send.disabled = false;
-        wrong(reply.error);
-        return;
-      }
-      box.hidden = false;
-      code.value = "";
-      code.focus();
-      told.textContent = `We texted a code to ${reply.sent}.`;
-      setTimeout(() => { send.textContent = "Text me a new code"; send.disabled = false; }, 20000);
-    });
-    let checking = false;
-    code.addEventListener("input", async () => {
-      code.value = code.value.replace(/\D/g, "").slice(0, 6);
-      if (code.value.length < 6 || checking) return;
-      checking = true;
-      const reply = await ask("/code/check", { phone: phone.value, code: code.value });
-      checking = false;
-      if (reply.error) {
-        code.select();
-        wrong(reply.error);
-        return;
-      }
-      proof.value = reply.proof;
-      box.hidden = send.hidden = true;
-      told.textContent = "Your number is confirmed. One tap left.";
-      ready();
-    });
-    // Enter in a text box would otherwise submit too early.
-    who.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || proof.value) return;
-      e.preventDefault();
-      if (e.target !== code && !send.disabled) send.click();
-    });
-    phone.addEventListener("input", () => {
-      if (!proof.value && box.hidden) return;
-      proof.value = "";
-      box.hidden = true;
-      send.hidden = send.disabled = false;
-      send.textContent = "Text me a code";
-      told.textContent = "";
-      ready();
-    });
-  }
   let reg;
   if (navigator.serviceWorker && window.PushManager && window.Notification) {
     button.disabled = true;
     navigator.serviceWorker.register("/sw.js")
       .then(() => navigator.serviceWorker.ready)
-      .then((r) => { reg = r; ready(); })
+      .then((r) => { reg = r; button.disabled = false; })
       .catch(() => show("unsupported"));
   } else {
     show(apple && !installed ? "install" : "unsupported");
@@ -437,8 +372,10 @@ if (remind) {
       fields.set("tz", zone);
       const res = await fetch("/remind", { method: "POST", body: fields });
       const reply = await res.json();
-      if (reply.next) location.assign(reply.next);
-      else say(reply.error);
+      if (reply.next) {
+        try { localStorage.setItem("endpoint", sub.endpoint); } catch {}
+        location.assign(reply.next);
+      } else say(reply.error);
     } catch {
       say("That didn't save. Check your connection and try again.");
     }
@@ -534,4 +471,57 @@ if (badge) {
   // Going back to a page, or picking the phone up again, shows it as it was.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ring(); });
   addEventListener("pageshow", (e) => { if (e.persisted) ring(); });
+}
+
+// ---- an optional profile ----
+
+const profile = document.querySelector(".profile");
+if (profile) {
+  const { name, phone, code } = Object.fromEntries(["name", "phone", "code"].map((id) => [id, profile.querySelector("#" + id)]));
+  const send = profile.querySelector("[data-send]");
+  const told = profile.querySelector(".told");
+  const box = profile.querySelector(".code");
+  const error = profile.querySelector(".error");
+  const say = (text) => {
+    error.textContent = text;
+    error.hidden = !text;
+    if (text) error.scrollIntoView({ block: "center" });
+  };
+  const ask = async (path, fields) => {
+    say("");
+    try {
+      const res = await fetch(path, { method: "POST", body: new URLSearchParams(fields) });
+      return await res.json();
+    } catch {
+      return { error: "That didn't go through. Check your connection and try again." };
+    }
+  };
+  profile.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (send.disabled || document.activeElement === code) return;
+    send.disabled = true;
+    const reply = await ask("/code", { phone: phone.value });
+    if (reply.error) {
+      send.disabled = false;
+      say(reply.error);
+      return;
+    }
+    box.hidden = false;
+    code.value = "";
+    code.focus();
+    told.textContent = `We texted a code to ${reply.sent}.`;
+    setTimeout(() => { send.textContent = "Text me a new code"; send.disabled = false; }, 20000);
+  });
+  let checking = false;
+  code.addEventListener("input", async () => {
+    code.value = code.value.replace(/\D/g, "").slice(0, 6);
+    if (code.value.length < 6 || checking) return;
+    checking = true;
+    let reply = await ask("/code/check", { phone: phone.value, code: code.value });
+    if (reply.proof) reply = await ask("/profile", { name: name?.value || "", phone: phone.value, proof: reply.proof });
+    if (reply.next) return location.assign(reply.next);
+    checking = false;
+    code.select();
+    say(reply.error);
+  });
 }

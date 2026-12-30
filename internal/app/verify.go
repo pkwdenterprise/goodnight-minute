@@ -16,8 +16,9 @@ import (
 	"goodnight/internal/sms"
 )
 
-// Testers leave a name and a number we can reach them at. A code texted to the
-// number proves it is theirs. Reminders still go out as notifications.
+// Reminders need no name or number. People who want them on more than one
+// device can add a number later; a code texted to it proves it is theirs.
+// Reminders still go out as notifications.
 
 const proofLife = 30 * time.Minute
 
@@ -71,6 +72,8 @@ func (a *App) codeError(err error) string {
 	switch e.Code {
 	case sms.BadNumber:
 		return "That number can't get texts. Check it and try again."
+	case sms.Unapproved:
+		return "We can't text every number yet. Try again in a few days. Your reminders work without it."
 	case sms.Landline:
 		return "That looks like a landline. Enter a mobile number."
 	case sms.TooManyChecks, sms.TooManySends:
@@ -85,8 +88,8 @@ func (a *App) codeSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, phone := a.Now(), sms.Normalize(r.PostFormValue("phone"))
-	if _, ok := a.member(r); !ok && a.closed() != "" {
-		answer(w, 422, "error", a.closed())
+	if now.UTC().Format("2006-01-02") > pilot.AddDays(a.Pilot.End, 1) {
+		answer(w, 422, "error", "The pilot has ended.")
 		return
 	}
 	if phone == "" {

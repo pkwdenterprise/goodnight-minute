@@ -9,7 +9,6 @@ import (
 
 	"goodnight/internal/pilot"
 	"goodnight/internal/push"
-	"goodnight/internal/sms"
 	"goodnight/internal/store"
 )
 
@@ -20,6 +19,16 @@ const cookieName = "goodnight"
 
 func (a *App) cookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: cookieName, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: !a.Dev, SameSite: http.SameSiteLaxMode}
+}
+
+// signIn makes this browser belong to a participant.
+func (a *App) signIn(w http.ResponseWriter, pid string) error {
+	end, _ := time.Parse("2006-01-02", a.Pilot.PurgeOn)
+	tok, err := a.St.NewToken(store.Token{ParticipantID: pid, Kind: "device", ExpiresAt: end})
+	if err == nil {
+		http.SetCookie(w, a.cookie(tok, max(1, int(end.Sub(a.Now()).Seconds()))))
+	}
+	return err
 }
 
 // member returns the participant this browser belongs to.
@@ -52,18 +61,17 @@ func times(from, to string) (out []string) {
 
 func (a *App) remindPage(w http.ResponseWriter, r *http.Request) {
 	p, ok := a.member(r)
-	if ok && p.Status != pilot.Stopped {
-		if _, err := a.St.Device(p.ID); err == nil {
-			http.Redirect(w, r, "/me", 303)
-			return
-		}
+	here := r.URL.Query().Get("here") != "" // signed in on another device
+	if ok && !here && p.Status != pilot.Stopped && a.St.CountDevices(p.ID) > 0 {
+		http.Redirect(w, r, "/me", 303)
+		return
 	}
 	v := view{Title: "Evening reminder", Light: "lamp", NoIndex: true, P: p, Data: source(r.URL.Query().Get("src"))}
 	if !ok {
 		v.P = pilot.Participant{Evening: "22:00"}
 		v.Note = a.closed()
 	}
-	v.Phone = a.Verify != nil && !(ok && a.St.HasPerson(p.ID))
+	v.Here = ok && here
 	a.render(w, 200, "remind", v)
 }
 
@@ -107,25 +115,6 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 			back = err == nil
 		}
 	}
-	// A confirmed number is a person: the same one on a new phone keeps their
-	// history and their place.
-	var who *store.Person
-	if a.Verify != nil && !(back && a.St.HasPerson(old.ID)) {
-		phone, name := sms.Normalize(r.PostFormValue("phone")), personName(r.PostFormValue("name"))
-		if name == "" {
-			answer(w, 422, "error", "Enter your name.")
-			return
-		}
-		if !a.proven(phone, r.PostFormValue("proof")) {
-			answer(w, 422, "error", "Confirm your number again. The last code has run out.")
-			return
-		}
-		who = &store.Person{Name: name, Phone: phone, Confirmed: now}
-		if id, err := a.St.IDByPerson(phone); err == nil {
-			old, err = a.St.Participant(id)
-			back = err == nil
-		}
-	}
 	timesErr := pilot.CheckTimes(p)
 	switch {
 	case !back && a.closed() != "":
@@ -152,17 +141,15 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 			if old, err = a.St.Participant(old.ID); err != nil {
 				return err
 			}
-			old.TZ, old.Evening, old.QuietStart, old.QuietEnd = p.TZ, p.Evening, p.QuietStart, p.QuietEnd
+			if old.Evening != p.Evening {
+				old.Evening, old.QuietStart, old.QuietEnd = p.Evening, p.QuietStart, p.QuietEnd
+			}
+			old.TZ = p.TZ
 			old.Status, old.PauseUntil, old.Ignored, old.EligibleAt = pilot.Active, "", 0, now
 			p = old
 		}
 		if err := a.St.SaveParticipant(p); err != nil {
 			return err
-		}
-		if who != nil {
-			if err := a.St.SetPerson(p.ID, *who, consentVersion); err != nil {
-				return err
-			}
 		}
 		var morning time.Time
 		if p.MorningOn {
@@ -170,18 +157,15 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 		}
 		return a.St.SetDevice(p.ID, sub.Endpoint, raw, consentVersion, now, morning)
 	})
-	var tok string
 	if err == nil {
-		end, _ := time.Parse("2006-01-02", a.Pilot.PurgeOn)
-		tok, err = a.St.NewToken(store.Token{ParticipantID: p.ID, Kind: "device", ExpiresAt: end})
-		http.SetCookie(w, a.cookie(tok, max(1, int(end.Sub(now).Seconds()))))
+		err = a.signIn(w, p.ID)
 	}
 	if err != nil {
 		answer(w, 500, "error", "That didn't save. Try once more.")
 		return
 	}
 	// Proof that it works, while they are still looking.
-	status := a.send(r.Context(), p.ID, "", "welcome", note{push: push.Message{Title: "Reminders are on",
+	status := a.send(r.Context(), p.ID, "", "welcome", note{only: [][]byte{raw}, push: push.Message{Title: "Reminders are on",
 		Body: a.firstText(p), URL: a.PublicURL + "/"}})
 	next := "/on"
 	if status != "sent" {
@@ -254,6 +238,15 @@ func (a *App) device(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "bad subscription", 400)
 		return
+	}
+	// The address this one replaces, so the same phone isn't counted twice.
+	if was := r.PostFormValue("old"); was != "" && was != sub.Endpoint {
+		if id, err := a.St.IDByDevice(was); err == nil && id == p.ID {
+			if err := a.St.DropEndpoint(was); err != nil {
+				a.fail(w, err)
+				return
+			}
+		}
 	}
 	// Follow the phone's clock, so a trip doesn't move bedtime.
 	if tz := r.PostFormValue("tz"); validZone(tz) && tz != p.TZ {
@@ -335,4 +328,17 @@ func (a *App) morningOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/on", 303)
+}
+
+// saveDevice stores a subscription that has already been checked.
+func (a *App) saveDevice(p pilot.Participant, raw []byte) error {
+	var sub push.Subscription
+	if err := json.Unmarshal(raw, &sub); err != nil {
+		return err
+	}
+	var morning time.Time
+	if p.MorningOn {
+		morning = a.Now()
+	}
+	return a.St.SetDevice(p.ID, sub.Endpoint, raw, consentVersion, a.Now(), morning)
 }

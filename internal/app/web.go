@@ -86,7 +86,8 @@ type view struct {
 	N          pilot.Night
 	Clip       pilot.Clip
 	Long       pilot.Clip // home page only
-	Phone      bool       // signup asks for a name and number
+	Here       bool       // adding this device to an existing profile
+	Offer      bool       // time to mention adding a number
 	Ask        bool       // a question is waiting for this member
 	Member     bool       // this browser has reminders set up
 	Unread     int        // for the bell
@@ -165,10 +166,13 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /code/check", a.codeCheck)
 	m.HandleFunc("GET /on", a.remindOn)
 	m.HandleFunc("GET /me", a.me)
+	m.HandleFunc("GET /profile", a.profile)
+	m.HandleFunc("POST /profile", a.profileSave)
 	m.HandleFunc("GET /bell", a.bell)
 	m.HandleFunc("GET /bell/count", a.bellCount)
 	m.HandleFunc("GET /bell/{id}", a.bellOpen)
 	m.HandleFunc("POST /bell/seen", a.bellSeen)
+	m.HandleFunc("POST /bell/clear", a.bellClear)
 	m.HandleFunc("POST /test", a.test)
 	m.HandleFunc("POST /shown", a.shown)
 	m.HandleFunc("POST /device", a.device)
@@ -246,7 +250,7 @@ func (a *App) wrap(h http.Handler) http.Handler {
 		if !a.Dev {
 			hd.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		if strings.HasPrefix(r.URL.Path, "/n/") || slices.Contains([]string{"/admin", "/me", "/bell", "/on", "/remind"}, r.URL.Path) {
+		if strings.HasPrefix(r.URL.Path, "/n/") || slices.Contains([]string{"/admin", "/me", "/bell", "/profile", "/on", "/remind"}, r.URL.Path) {
 			hd.Set("Cache-Control", "no-store")
 			hd.Set("X-Robots-Tag", "noindex")
 		}
@@ -295,7 +299,7 @@ func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-cache")
 	c, _ := pilot.ClipByID(homeClip)
-	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Unread: unread, Ask: ask, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Unread: unread, Ask: ask, Offer: member && !ask && a.offerProfile(p), Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -542,8 +546,8 @@ func (a *App) link(h func(http.ResponseWriter, *http.Request, linkCtx)) http.Han
 			a.fail(w, err)
 			return
 		}
-		_, derr := a.St.Device(c.p.ID)
-		c.push = derr == nil
+		has := a.St.CountDevices(c.p.ID) > 0
+		c.push = has
 		h(w, r, c)
 	}
 }

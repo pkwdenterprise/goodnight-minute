@@ -53,7 +53,7 @@
 
 <section class="offer">
 <p>Free through {{day .EndDate}}, no card needed. {{if lt .NightsLeft 31}}That's {{.NightsLeft}} {{if eq .NightsLeft 1}}night{{else}}nights{{end}} if you join today. {{end}}After that it's planned at {{.A.Price}} a month, only if you choose to sign up.</p>
-{{if .Ask}}<p class="ask"><a href="/question">One quick question for you</a></p>{{end}}
+{{if .Ask}}<p class="ask"><a href="/question">One quick question for you</a></p>{{else if .Offer}}<p class="ask"><a href="/profile">Get reminders on your other devices too</a></p>{{end}}
 {{if .Member}}<a class="button" href="/me">Reminder settings</a>
 {{else if .Note}}<p class="closed">{{.Note}}</p>
 {{if .A.Waitlist}}<a class="button" href="mailto:{{.A.Support}}?subject=Tell%20me%20when%20The%20Goodnight%20Minute%20opens">Email me when it opens</a>{{end}}

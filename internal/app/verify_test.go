@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"goodnight/internal/pilot"
+	"goodnight/internal/push"
 	"goodnight/internal/sms"
 )
 
@@ -35,84 +37,142 @@ func jsonField(b, k string) string {
 
 func newClient() *http.Client { j, _ := cookiejar.New(nil); return &http.Client{Jar: j} }
 
-func TestSignupConfirmsTheNumber(t *testing.T) {
-	r, _, c := phoneRig(t, "2027-01-02 12:00")
+func TestProfileIsOptionalAndJoinsDevices(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
 	codes := &fakeCodes{}
 	r.a.Verify = codes
-	if _, b, _ := do(t, c, r, "/remind", nil); !strings.Contains(b, "Mobile number") || strings.Contains(b, "No phone number") {
+	if _, b, _ := do(t, c, r, "/remind", nil); strings.Contains(b, "Mobile number") || !strings.Contains(b, "No name, no phone number") {
 		t.Fatal(b)
 	}
-	f := remindForm(subJSON("one"))
-	f.Set("name", "  Ada   Lovelace ")
-	f.Set("phone", "(415) 555-0123")
-	refused := func(why string) {
-		t.Helper()
-		if code, b, _ := do(t, c, r, "/remind", f); code != 422 {
-			t.Fatal(why, code, b)
-		}
+	fm := remindForm(subJSON("one"))
+	if code, b, _ := do(t, c, r, "/remind", fm); code != 200 {
+		t.Fatal(code, b)
 	}
-	refused("no proof")
+	proof := func(phone string) string {
+		_, b, _ := do(t, c, r, "/code/check", url.Values{"phone": {phone}, "code": {"424242"}})
+		return jsonField(b, "proof")
+	}
+	save := func(c *http.Client, name, phone, proof string) (int, string) {
+		code, b, _ := do(t, c, r, "/profile", url.Values{"name": {name}, "phone": {phone}, "proof": {proof}})
+		return code, b
+	}
 	for _, bad := range []string{"", "555", "+44 20 7946 0958", "123 456 7890"} {
 		if code, _, _ := do(t, c, r, "/code", url.Values{"phone": {bad}}); code != 422 {
 			t.Fatal(bad, code)
 		}
-	}
-	if len(codes.sent) != 0 {
-		t.Fatal("texted a bad number")
 	}
 	do(t, c, r, "/code", url.Values{"phone": {"415-555-0123"}})
 	eq(t, codes.sent, []string{"+14155550123"})
 	if code, _, _ := do(t, c, r, "/code/check", url.Values{"phone": {"4155550123"}, "code": {"000000"}}); code != 422 {
 		t.Fatal("accepted a wrong code")
 	}
-	_, b, _ := do(t, c, r, "/code/check", url.Values{"phone": {"4155550123"}, "code": {"424242"}})
-	proof := jsonField(b, "proof")
-	f.Set("proof", proof)
-	f.Set("phone", "415 555 0199")
-	refused("proof for another number")
-	f.Set("phone", "415 555 0123")
-	f.Set("proof", "9999999999."+strings.Split(proof, ".")[1])
-	refused("altered proof")
-	f.Set("proof", proof)
-	f.Set("name", " ")
-	refused("no name")
-	f.Set("name", "Ada Lovelace")
-	if code, b, _ := do(t, c, r, "/remind", f); code != 200 {
+	pr := proof("4155550123")
+	for _, x := range [][3]string{{"Ada", "4155550123", ""}, {"Ada", "4155550199", pr}, {"Ada", "4155550123", "9999999999." + strings.Split(pr, ".")[1]}, {" ", "4155550123", pr}} {
+		if code, b := save(c, x[0], x[1], x[2]); code != 422 {
+			t.Fatal(x, code, b)
+		}
+	}
+	if code, b := save(c, "  Ada   Lovelace ", "(415) 555-0123", pr); code != 200 {
 		t.Fatal(code, b)
 	}
 	rep, err := r.a.Report()
 	if err != nil || len(rep.Testers) != 1 || rep.Testers[0].Name != "Ada Lovelace" || rep.Testers[0].Phone != "(415) 555-0123" {
 		t.Fatalf("%+v %v", rep.Testers, err)
 	}
-	// Nothing readable on disk.
 	fs, _ := filepath.Glob(filepath.Join(r.dir, "*"))
 	for _, n := range fs {
 		if raw, _ := os.ReadFile(n); strings.Contains(string(raw), "Lovelace") || strings.Contains(string(raw), "5550123") {
 			t.Fatal("plain text in", n)
 		}
 	}
-	// The same number on a new phone is the same person, not a second place.
-	f.Set("sub", subJSON("two"))
-	f.Set("evening", "21:30")
-	if code, b, _ := do(t, newClient(), r, "/remind", f); code != 200 {
+
+	// An unknown number can't sign in anywhere.
+	x := newClient()
+	if code, _ := save(x, "", "4155550199", proof("4155550199")); code != 422 {
+		t.Fatal("signed in to nothing")
+	}
+	// A new device signs in with the number, then turns on its own reminders.
+	if code, b := save(x, "", "4155550123", pr); code != 200 || !strings.Contains(b, "/remind?here=1") {
 		t.Fatal(code, b)
 	}
-	if ps, _ := r.a.St.Participants(); len(ps) != 1 || ps[0].Evening != "21:30" {
-		t.Fatalf("%+v", ps)
+	if _, b, _ := do(t, x, r, "/remind?here=1", nil); !strings.Contains(b, "this device too") {
+		t.Fatal(b)
 	}
-	// Proof runs out.
-	f.Set("sub", subJSON("three"))
-	r.until("2027-01-02 12:45")
-	if code, _, _ := do(t, newClient(), r, "/remind", f); code != 422 {
+	fm.Set("sub", subJSON("two"))
+	do(t, x, r, "/remind", fm)
+
+	// Another one started anonymously. Adding the number joins it to the profile.
+	y := newClient()
+	fm.Set("sub", subJSON("three"))
+	fm.Set("evening", "23:00")
+	do(t, y, r, "/remind", fm)
+	if ps, _ := r.a.St.Participants(); len(ps) != 2 {
+		t.Fatal(len(ps))
+	}
+	if code, b := save(y, "Someone", "4155550123", pr); code != 200 || !strings.Contains(b, "joined=1") {
+		t.Fatal(code, b)
+	}
+	ps, _ := r.a.St.Participants()
+	if len(ps) != 1 || ps[0].Evening != "22:00" || r.a.St.CountDevices(ps[0].ID) != 3 {
+		t.Fatalf("%+v %d", ps, r.a.St.CountDevices(ps[0].ID))
+	}
+	if _, b, _ := do(t, y, r, "/profile", nil); !strings.Contains(b, "3 devices") || !strings.Contains(b, "Ada Lovelace") {
+		t.Fatal(b)
+	}
+
+	// One evening reminder, on every device, counted once.
+	n := len(f.got)
+	r.until("2027-01-02 23:30")
+	to := map[string]bool{}
+	for _, g := range f.got[n:] {
+		to[g.to] = true
+	}
+	if len(to) != 3 || len(f.got)-n != 3 {
+		t.Fatal(to, len(f.got)-n)
+	}
+	if ns, _ := r.a.St.Nights(ps[0].ID); len(ns) != 1 {
+		t.Fatal(len(ns))
+	}
+
+	// Proof runs out, and deleting takes everything.
+	if code, _ := save(newClient(), "", "4155550123", pr); code != 422 {
 		t.Fatal("old proof accepted")
 	}
-	// Deleting takes the name and number too.
-	ps, _ := r.a.St.Participants()
 	if err := r.a.St.Delete(ps[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := r.a.St.People(); len(m) != 0 {
+	if m, _ := r.a.St.People(); len(m) != 0 || r.a.St.CountDevices(ps[0].ID) != 0 {
 		t.Fatal(m)
+	}
+}
+
+type gonePush struct{ dead map[string]bool }
+
+func (g *gonePush) Send(_ context.Context, s push.Subscription, _ push.Message) error {
+	if g.dead[s.Endpoint] {
+		return push.ErrGone
+	}
+	return nil
+}
+
+func TestLosingOneDeviceKeepsTheOthers(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	do(t, c, r, "/device", url.Values{"sub": {subJSON("two")}})
+	id := func() pilot.Participant { ps, _ := r.a.St.Participants(); return ps[0] }
+	if r.a.St.CountDevices(id().ID) != 2 {
+		t.Fatal(r.a.St.CountDevices(id().ID))
+	}
+	g := &gonePush{map[string]bool{"https://web.push.apple.com/one": true}}
+	r.a.Push = g
+	r.until("2027-01-02 22:30")
+	if r.a.St.CountDevices(id().ID) != 1 || id().Status != pilot.Active {
+		t.Fatal(r.a.St.CountDevices(id().ID), id().Status)
+	}
+	g.dead["https://web.push.apple.com/two"] = true
+	do(t, c, r, "/test", url.Values{})
+	if r.a.St.CountDevices(id().ID) != 0 || id().Status != pilot.Stopped {
+		t.Fatal("off everywhere should stop", id().Status)
 	}
 }
 

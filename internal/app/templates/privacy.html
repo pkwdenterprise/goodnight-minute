@@ -5,13 +5,13 @@
 <p>In effect from December 29, 2026. This covers The Goodnight Minute website, app and reminders.</p>
 <h2>What we keep</h2>
 <p>You can use the lamp without telling us anything. If you turn on reminders, we keep the address your browser gives us for reaching your phone, encrypted, with the date you agreed. We also keep the time zone your phone is set to, reminder times, quiet hours and ritual choices, when reminders were sent, which ritual you started, and the answers you choose to give.</p>
-{{if .A.Verify}}<p>When you turn on reminders, we also ask for your name and mobile number, and text you a code to confirm the number. We keep both, encrypted, so a real person can call or text you to ask how it went. We don't send reminders or marketing to that number.</p>
-{{end}}<p>{{if .A.Verify}}Your name, number and that address are{{else}}That address is{{end}} stored separately from your activity. The two are linked only by a random code. A cookie on your device lets the app open your own settings.</p>
+{{if .A.Verify}}<p>Reminders don't need your name or number. If you choose to add them, to use more than one device, we text you a code to confirm the number. We keep both, encrypted, to recognize you on your devices, and so a real person can call or text you to ask how it's going. We don't send reminders or marketing to that number.</p>
+{{end}}<p>{{if .A.Verify}}That address, and your name and number if you add them, are{{else}}That address is{{end}} stored separately from your activity. The two are linked only by a random code. A cookie on your device lets the app open your own settings.</p>
 {{if .A.SMS}}<p>If you sign up by text instead, we keep your mobile number in place of that address, encrypted in the same way.</p>{{end}}
 <p>If you email us, we use your address only to reply, or to tell you when signup opens if you asked.</p>
 <p>If you play the whole minute on our home page, your browser remembers that for eight hours, so the page stays dark. That stays on your device and isn't sent to us.</p>
 <h2>What we don't keep</h2>
-<p>{{if not .A.Verify}}Your name. {{end}}Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access.</p>
+<p>{{if .A.Verify}}Your name or number, unless you add them. {{else}}Your name. {{end}}Anything you write in a journal; that stays on paper. What you do on your phone; we can't see it, and we never ask for access.</p>
 <h2>How we use it</h2>
 <p>To send the reminders you asked for, show the ritual you prefer, learn whether the service helps{{if .A.Verify}}, and ask you about it{{end}}. We don't use it for advertising.</p>
 <h2>AI</h2>
@@ -21,7 +21,7 @@
 <p><b>We never sell, rent or share your contact details, including a mobile number if you give us one, or your consent to be contacted, with third parties or affiliates for their marketing or promotional purposes.</b></p>
 <p>We would hand over information if the law required it. There are no ads or trackers on these pages. We count visits by the link people arrived from, not by person.</p>
 <h2>When it goes</h2>
-<p>Use Delete everything in Settings at any time. If you remove the app or turn off its notifications, we stop and erase the address the next time a reminder can't be delivered.{{if .A.Verify}} Your name and number stay until you delete them or the pilot's records are erased.{{end}} After the pilot ends on {{day .EndDate}}, {{if .A.Verify}}names, numbers, {{end}}addresses and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
+<p>Use Delete everything in Settings at any time. If you remove the app or turn off its notifications, we stop and erase the address the next time a reminder can't be delivered.{{if .A.Verify}} If you added your name and number, they stay until you delete them or the pilot's records are erased.{{end}} After the pilot ends on {{day .EndDate}}, {{if .A.Verify}}names, numbers, {{end}}addresses and other identifying details are erased by {{day .A.Pilot.PurgeOn}}. What's left is counts and ratings that no longer lead back to anyone.</p>
 <h2>Your choices</h2>
 <p>You can pause, stop or change reminders in Settings, or turn them off in your phone's own settings. Write to us if you'd like a copy of your information. The service is for adults in the US, and we don't knowingly keep anything about anyone under 18.</p>
 <h2>Changes</h2>

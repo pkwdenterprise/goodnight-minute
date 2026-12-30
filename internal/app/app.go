@@ -55,6 +55,7 @@ type Pusher interface {
 type note struct {
 	text string
 	push push.Message
+	only [][]byte // these devices instead of all of them
 }
 
 const consentVersion = "2026-12-29"
@@ -202,7 +203,7 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 			"Reply 1 Yes, 2 No, 3 Already off, 4 Skipped. Or tap: " + link
 		n.TTL = 2 * time.Hour // still worth answering later in the morning
 	}
-	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, note{body, n})
+	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, note{text: body, push: n})
 	if o.kind != "morning" {
 		if err := a.St.SetNightSend(o.night.ID, status); err != nil {
 			slog.Error("night status", "err", err)
@@ -218,16 +219,23 @@ func tonightFirst(p pilot.Participant) string {
 	return "?go=guide"
 }
 
-// send records the message, then sends it once, as a notification to people
-// who have one set up and as a text to everyone else. It never retries.
+// send records the message, then sends it once: as a notification to every
+// device someone has set up, and as a text to people with none. It never retries.
 func (a *App) send(ctx context.Context, pid, nightID, kind string, n note) string {
-	raw, err := a.St.Device(pid)
-	viaPush := err == nil && a.Push != nil
-	phone := ""
+	subs := n.only
+	if subs == nil {
+		var err error
+		if subs, err = a.St.Devices(pid); err != nil {
+			slog.Error("devices", "err", err)
+			return "failed"
+		}
+	}
+	viaPush, phone := len(subs) > 0 && a.Push != nil, ""
 	if !viaPush {
 		if a.SMS == nil {
 			return "failed"
 		}
+		var err error
 		if phone, err = a.St.Phone(pid); err != nil {
 			slog.Error("contact", "err", err)
 			return "failed"
@@ -240,26 +248,16 @@ func (a *App) send(ctx context.Context, pid, nightID, kind string, n note) strin
 	}
 	if viaPush {
 		n.push.ID = m.ID
-		var sub push.Subscription
-		if err = json.Unmarshal(raw, &sub); err == nil {
-			err = a.Push.Send(ctx, sub, n.push)
-		}
-	} else {
-		_, err = a.SMS.Send(ctx, phone, n.text, m.ID)
+		status, why := a.pushAll(ctx, pid, kind, subs, n.push)
+		a.St.UpdateMessage(m.ID, status, why)
+		return status
 	}
+	_, err := a.SMS.Send(ctx, phone, n.text, m.ID)
 	var api *sms.APIError
 	switch {
 	case err == nil:
 		a.St.UpdateMessage(m.ID, "sent", "")
 		return "sent"
-	case errors.Is(err, push.ErrGone):
-		// They removed the app or turned notifications off. That is a clear no.
-		a.St.UpdateMessage(m.ID, "failed", "turned off")
-		if err := a.St.DropDevice(pid); err != nil {
-			slog.Error("device", "err", err)
-		}
-		a.stop(pid)
-		return "failed"
 	case errors.As(err, &api):
 		slog.Warn("text refused", "kind", kind, "code", api.Code)
 		a.St.UpdateMessage(m.ID, "failed", fmt.Sprint(api.Code))
@@ -267,14 +265,50 @@ func (a *App) send(ctx context.Context, pid, nightID, kind string, n note) strin
 			a.stop(pid)
 		}
 		return "failed"
-	case viaPush && !errors.Is(err, push.ErrUnknown):
-		slog.Warn("notification refused", "kind", kind, "err", err)
-		a.St.UpdateMessage(m.ID, "failed", err.Error())
-		return "failed"
 	}
 	slog.Warn("outcome unknown", "kind", kind)
 	a.St.UpdateMessage(m.ID, "unknown", "timeout")
 	return "unknown"
+}
+
+// pushAll sends to each device. One that took it is enough to call it sent.
+func (a *App) pushAll(ctx context.Context, pid, kind string, subs [][]byte, m push.Message) (status, why string) {
+	sent, unknown, gone := false, false, false
+	for _, raw := range subs {
+		var sub push.Subscription
+		err := json.Unmarshal(raw, &sub)
+		if err == nil {
+			err = a.Push.Send(ctx, sub, m)
+		}
+		switch {
+		case err == nil:
+			sent = true
+		case errors.Is(err, push.ErrGone):
+			// They removed the app there, or turned its notifications off.
+			gone = true
+			if err := a.St.DropEndpoint(sub.Endpoint); err != nil {
+				slog.Error("device", "err", err)
+			}
+		case errors.Is(err, push.ErrUnknown):
+			unknown = true
+			slog.Warn("outcome unknown", "kind", kind)
+		default:
+			why = err.Error()
+			slog.Warn("notification refused", "kind", kind, "err", err)
+		}
+	}
+	switch {
+	case sent:
+		return "sent", ""
+	case unknown:
+		return "unknown", "timeout"
+	case gone && a.St.CountDevices(pid) == 0:
+		a.stop(pid) // off everywhere is a clear no
+		return "failed", "turned off"
+	case gone && why == "":
+		why = "turned off"
+	}
+	return "failed", why
 }
 
 // Delivery handles a status report from the provider.

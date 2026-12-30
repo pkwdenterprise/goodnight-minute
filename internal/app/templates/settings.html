@@ -20,6 +20,7 @@
 <button class="button" name="action" value="save">Save changes</button>
 </form>
 {{end}}
+{{if and .A.Verify .Push}}<section><h2>Your devices</h2><p><a href="/profile">Your profile and other devices</a></p></section>{{end}}
 <section class="leave"><h2>Leave</h2>
 {{if ne .P.Status "stopped"}}<form method="post"><p>Stop all reminders. We keep your settings and past answers until {{day .A.Pilot.PurgeOn}} at the latest, unless you delete them below.</p><button name="action" value="stop">Stop my reminders</button></form>{{end}}
 <form method="post"><label class="row"><input type="checkbox" name="sure" value="1" required><span>Delete my settings and history. This can't be undone.</span></label><button name="action" value="delete">Delete everything</button></form>

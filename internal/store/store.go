@@ -41,7 +41,7 @@ func (d db) q(s string) string {
 	if !d.pg {
 		return s
 	}
-	s = strings.NewReplacer("{contacts}", "vault.contacts", "{devices}", "vault.devices", "{people}", "vault.people").Replace(s)
+	s = strings.NewReplacer("{contacts}", "vault.contacts", "{devices}", "vault.devices", "{people}", "vault.people", "{endpoints}", "vault.endpoints").Replace(s)
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
@@ -63,7 +63,7 @@ func plain(d db, s string) string {
 	if d.pg {
 		return s
 	}
-	return strings.NewReplacer("{contacts}", "contacts", "{devices}", "devices", "{people}", "people").Replace(s)
+	return strings.NewReplacer("{contacts}", "contacts", "{devices}", "devices", "{people}", "people", "{endpoints}", "endpoints").Replace(s)
 }
 
 type Store struct {
@@ -90,6 +90,16 @@ CREATE TABLE IF NOT EXISTS {devices} (
   consent_at INTEGER NOT NULL,
   morning_consent_at INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS {endpoints} (
+  endpoint_hash TEXT PRIMARY KEY,
+  participant_id TEXT NOT NULL,
+  sub_enc BLOB NOT NULL,
+  consent_version TEXT NOT NULL,
+  consent_at INTEGER NOT NULL,
+  morning_consent_at INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO {endpoints} SELECT endpoint_hash,participant_id,sub_enc,consent_version,consent_at,morning_consent_at FROM {devices} WHERE 1=1 ON CONFLICT DO NOTHING;
+DELETE FROM {devices} WHERE endpoint_hash IN (SELECT endpoint_hash FROM {endpoints});
 CREATE TABLE IF NOT EXISTS {people} (
   participant_id TEXT PRIMARY KEY,
   name_enc BLOB NOT NULL,
@@ -121,6 +131,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, participant_id TEXT NOT NULL, night_id TEXT, kind TEXT, status TEXT, error TEXT, at INTEGER
 );
 CREATE TABLE IF NOT EXISTS seen (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cleared (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (source TEXT, event TEXT, n INTEGER, PRIMARY KEY (source, event));
 CREATE TABLE IF NOT EXISTS limits (key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 `
@@ -335,7 +346,7 @@ func (s *Store) SetMorningConsent(id string, t time.Time) error {
 	if _, err := s.contacts.Exec(`UPDATE {contacts} SET morning_consent_at=? WHERE id=?`, unix(t), id); err != nil {
 		return err
 	}
-	_, err := s.contacts.Exec(`UPDATE {devices} SET morning_consent_at=? WHERE participant_id=?`, unix(t), id)
+	_, err := s.contacts.Exec(`UPDATE {endpoints} SET morning_consent_at=? WHERE participant_id=?`, unix(t), id)
 	return err
 }
 
@@ -367,55 +378,89 @@ func (s *Store) IDByPhone(phone string) (string, error) {
 
 // ---- devices ----
 
-// SetDevice stores where to send one person's notifications. A person has one
-// device, so a renewed subscription replaces the old one. Reaching a device is
-// as good as knowing a phone number, so it is kept and encrypted the same way.
+// MaxDevices is how many devices one person can be reminded on.
+const MaxDevices = 5
+
+// SetDevice stores where to send one person's notifications. Reaching a device
+// is as good as knowing a phone number, so it is kept and encrypted the same
+// way. Someone who adds too many loses the oldest.
 func (s *Store) SetDevice(id, endpoint string, sub []byte, consentVersion string, consent, morning time.Time) error {
-	nonce := make([]byte, s.aead.NonceSize())
-	rand.Read(nonce)
-	enc := s.aead.Seal(nonce, nonce, sub, []byte(id))
 	h := s.phoneHash("device:" + endpoint)
-	if _, err := s.contacts.Exec(`DELETE FROM {devices} WHERE participant_id=? OR endpoint_hash=?`, id, h); err != nil {
+	if _, err := s.contacts.Exec(`DELETE FROM {endpoints} WHERE endpoint_hash=?`, h); err != nil {
 		return err
 	}
-	_, err := s.contacts.Exec(`INSERT INTO {devices} VALUES (?,?,?,?,?,?)`, id, enc, h, consentVersion, unix(consent), unix(morning))
+	if _, err := s.contacts.Exec(`INSERT INTO {endpoints} VALUES (?,?,?,?,?,?)`, h, id, s.seal(string(sub), id), consentVersion, unix(consent), unix(morning)); err != nil {
+		return err
+	}
+	_, err := s.contacts.Exec(`DELETE FROM {endpoints} WHERE participant_id=? AND endpoint_hash NOT IN
+(SELECT endpoint_hash FROM {endpoints} WHERE participant_id=? ORDER BY consent_at DESC, endpoint_hash LIMIT ?) AND endpoint_hash<>?`, id, id, MaxDevices, h)
 	return err
 }
 
-func (s *Store) Device(id string) ([]byte, error) {
-	var enc []byte
-	err := s.contacts.QueryRow(`SELECT sub_enc FROM {devices} WHERE participant_id=?`, id).Scan(&enc)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
+// Devices returns the subscriptions of everything this person is reminded on.
+func (s *Store) Devices(id string) ([][]byte, error) {
+	rows, err := s.contacts.Query(`SELECT sub_enc FROM {endpoints} WHERE participant_id=? ORDER BY consent_at`, id)
 	if err != nil {
 		return nil, err
 	}
-	n := s.aead.NonceSize()
-	if len(enc) < n {
-		return nil, errors.New("corrupt device")
+	defer rows.Close()
+	var out [][]byte
+	for rows.Next() {
+		var enc []byte
+		if err := rows.Scan(&enc); err != nil {
+			return nil, err
+		}
+		v, err := s.unseal(enc, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, []byte(v))
 	}
-	return s.aead.Open(nil, enc[:n], enc[n:], []byte(id))
+	return out, rows.Err()
+}
+
+func (s *Store) CountDevices(id string) (n int) {
+	s.contacts.QueryRow(`SELECT COUNT(*) FROM {endpoints} WHERE participant_id=?`, id).Scan(&n)
+	return
 }
 
 func (s *Store) IDByDevice(endpoint string) (string, error) {
 	var id string
-	err := s.contacts.QueryRow(`SELECT participant_id FROM {devices} WHERE endpoint_hash=?`, s.phoneHash("device:"+endpoint)).Scan(&id)
+	err := s.contacts.QueryRow(`SELECT participant_id FROM {endpoints} WHERE endpoint_hash=?`, s.phoneHash("device:"+endpoint)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
 	return id, err
 }
 
-func (s *Store) DropDevice(id string) error {
-	_, err := s.contacts.Exec(`DELETE FROM {devices} WHERE participant_id=?`, id)
+// DropEndpoint forgets one device, DropDevice all of someone's.
+func (s *Store) DropEndpoint(endpoint string) error {
+	_, err := s.contacts.Exec(`DELETE FROM {endpoints} WHERE endpoint_hash=?`, s.phoneHash("device:"+endpoint))
 	return err
+}
+
+func (s *Store) DropDevice(id string) error {
+	_, err := s.contacts.Exec(`DELETE FROM {endpoints} WHERE participant_id=?`, id)
+	return err
+}
+
+// Merge moves one participant's history to another, then removes the first.
+// Where both have the same night, the second one's stays.
+func (s *Store) Merge(from, to string) error {
+	if _, err := s.activity.Exec(`UPDATE nights SET participant_id=? WHERE participant_id=? AND date NOT IN (SELECT date FROM nights WHERE participant_id=?)`, to, from, to); err != nil {
+		return err
+	}
+	if _, err := s.activity.Exec(`UPDATE messages SET participant_id=? WHERE participant_id=?`, to, from); err != nil {
+		return err
+	}
+	return s.Delete(from)
 }
 
 // ---- people ----
 
-// Person is a tester who confirmed their number. It is how we reach them to ask
-// how it went; no reminder is ever sent to it.
+// Person is someone who chose to add a name and a confirmed number. It keeps
+// their place across devices, and lets us ask how it went. No reminder is ever
+// sent to it.
 type Person struct {
 	Name, Phone string
 	Confirmed   time.Time
@@ -569,7 +614,7 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 	for _, q := range []string{
-		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`, `DELETE FROM seen WHERE participant_id=?`,
+		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`, `DELETE FROM seen WHERE participant_id=?`, `DELETE FROM cleared WHERE participant_id=?`,
 		`DELETE FROM nights WHERE participant_id=?`, `DELETE FROM participants WHERE id=?`} {
 		if _, err := s.activity.Exec(q, id); err != nil {
 			return err
@@ -581,7 +626,7 @@ func (s *Store) Delete(id string) error {
 // Purge removes everything that could identify someone after the pilot. What
 // remains is structured activity under random IDs that no longer map to anyone.
 func (s *Store) Purge() error {
-	for _, q := range []string{`DELETE FROM {contacts}`, `DELETE FROM {devices}`, `DELETE FROM {people}`} {
+	for _, q := range []string{`DELETE FROM {contacts}`, `DELETE FROM {devices}`, `DELETE FROM {endpoints}`, `DELETE FROM {people}`} {
 		if _, err := s.contacts.Exec(q); err != nil {
 			return err
 		}
@@ -740,9 +785,10 @@ func (s *Store) UpdateMessage(id, status, errCode string) (m Message, err error)
 	return
 }
 
-// MessagesFor returns one participant's latest messages, newest first.
+// MessagesFor returns one participant's latest messages, newest first, leaving
+// out any they have cleared.
 func (s *Store) MessagesFor(pid string, max int) ([]Message, error) {
-	rows, err := s.activity.Query(`SELECT id,participant_id,night_id,kind,status,error,at FROM messages WHERE participant_id=? ORDER BY at DESC LIMIT ?`, pid, max)
+	rows, err := s.activity.Query(`SELECT id,participant_id,night_id,kind,status,error,at FROM messages WHERE participant_id=? AND at>COALESCE((SELECT at FROM cleared WHERE participant_id=?),0) ORDER BY at DESC LIMIT ?`, pid, pid, max)
 	if err != nil {
 		return nil, err
 	}
@@ -764,6 +810,12 @@ func (s *Store) MessagesFor(pid string, max int) ([]Message, error) {
 func (s *Store) Unread(pid string) (n int) {
 	s.activity.QueryRow(`SELECT COUNT(*) FROM messages WHERE participant_id=? AND at>COALESCE((SELECT at FROM seen WHERE participant_id=?),0)`, pid, pid).Scan(&n)
 	return
+}
+
+// Clear empties someone's list. The delivery records stay for the results page.
+func (s *Store) Clear(pid string, now time.Time) error {
+	_, err := s.activity.Exec(`INSERT INTO cleared VALUES (?,?) ON CONFLICT(participant_id) DO UPDATE SET at=excluded.at`, pid, unix(now))
+	return err
 }
 
 func (s *Store) SetSeen(pid string, now time.Time) {

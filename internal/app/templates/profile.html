@@ -1,0 +1,29 @@
+{{define "main"}}
+<p class="name"><a href="/">The Goodnight Minute</a></p>
+{{if .Data.Phone}}<h1>Your profile</h1>
+{{if .Data.Joined}}<p class="saved" role="status">This device now uses your profile, with the same times and history.</p>{{end}}
+<p class="lede">{{.Data.Name}}<br>{{.Data.Phone}}</p>
+<p>{{if eq .Data.Devices 1}}You get reminders on one device.{{else}}You get reminders on {{.Data.Devices}} devices.{{end}} To add another, open the app there, choose <b>Remind me each evening</b>, then <b>Already have a profile?</b></p>
+<p>To change your number, write to <a href="mailto:{{.A.Support}}">{{.A.Support}}</a>. To remove it, use Delete everything in <a href="/me">Settings</a>.</p>
+<p><a class="button" href="/">Back to the lamp</a></p>
+{{else}}<form method="post" action="/profile" class="profile">
+{{if .Member}}<h1>Use it on all your devices</h1>
+<p class="lede">Add your number to keep your times and history, and to get reminders on your other devices too. This is optional.</p>
+<label for="name">Your name</label>
+<input type="text" id="name" name="name" autocomplete="name" maxlength="60" required>
+{{else}}<h1>Use your profile here</h1>
+<p class="lede">Enter the number you added on your other device.</p>
+{{end}}<label for="phone">Mobile number</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" required>
+<p class="hint">We'll text a code to check it's yours. Message and data rates may apply. Reminders still come as notifications, not texts.{{if .Member}} We may call or text to ask how it's going.{{end}}</p>
+<button class="button" data-send>Text me a code</button>
+<div class="code" hidden>
+<label for="code">Six-digit code</label>
+<input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6">
+</div>
+<p class="told" role="status"></p>
+<p class="error" role="alert" hidden></p>
+<p class="small"><a href="/">Not now</a></p>
+</form>{{end}}
+{{template "foot" .}}
+{{end}}

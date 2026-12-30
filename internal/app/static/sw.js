@@ -68,7 +68,7 @@ self.addEventListener("notificationclick", (e) => {
 self.addEventListener("pushsubscriptionchange", (e) => {
   e.waitUntil((async () => {
     const sub = e.newSubscription || await self.registration.pushManager.subscribe(e.oldSubscription.options);
-    await fetch("/device", { method: "POST", body: new URLSearchParams({ sub: JSON.stringify(sub) }) });
+    await fetch("/device", { method: "POST", body: new URLSearchParams({ sub: JSON.stringify(sub), old: e.oldSubscription?.endpoint || "" }) });
   })());
 });
 

@@ -166,3 +166,13 @@ func (a *App) bellSeen(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(204)
 }
+
+func (a *App) bellClear(w http.ResponseWriter, r *http.Request) {
+	if p, ok := a.member(r); ok {
+		if err := a.St.Clear(p.ID, a.Now()); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
+	http.Redirect(w, r, "/bell", 303)
+}

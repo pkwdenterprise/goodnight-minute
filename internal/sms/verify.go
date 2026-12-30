@@ -18,6 +18,7 @@ type Verifier interface {
 
 // Twilio's codes for things the person can fix.
 const (
+	Unapproved    = 21608 // the Twilio account can only text numbers it knows
 	BadNumber     = 60200
 	TooManyChecks = 60202
 	TooManySends  = 60203
