@@ -188,7 +188,7 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 	}
 	link := a.PublicURL + "/n/" + tok
 	var body string
-	n := push.Message{URL: link, Tag: "goodnight"}
+	n := push.Message{URL: link}
 	switch o.kind {
 	case "evening":
 		body = "The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. " + link + " Reply STOP to opt out."
@@ -200,6 +200,7 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 		body = "The Goodnight Minute: How did last night go? Did you put the phone down within five minutes of the check-in and stay off your feeds until morning? " +
 			"Reply 1 Yes, 2 No, 3 Already off, 4 Skipped. Or tap: " + link
 		n.Title, n.Body = "How did last night go?", "One quick question, only if you feel like it."
+		n.TTL = 2 * time.Hour // still worth answering later in the morning
 	}
 	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, note{body, n})
 	if o.kind != "morning" {
@@ -238,6 +239,7 @@ func (a *App) send(ctx context.Context, pid, nightID, kind string, n note) strin
 		return "failed"
 	}
 	if viaPush {
+		n.push.ID = m.ID
 		var sub push.Subscription
 		if err = json.Unmarshal(raw, &sub); err == nil {
 			err = a.Push.Send(ctx, sub, n.push)

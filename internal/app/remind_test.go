@@ -335,3 +335,39 @@ func TestInstallPage(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryNotificationAlerts(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	do(t, c, r, "/on", url.Values{})
+	r.until("2027-01-03 09:00")
+	do(t, c, r, "/test", url.Values{})
+	if len(f.got) != 4 {
+		t.Fatal(len(f.got)) // welcome, evening, morning, test
+	}
+	seen := map[string]bool{}
+	for _, g := range f.got {
+		if g.m.ID == "" || seen[g.m.ID] {
+			t.Fatal("a repeated tag replaces the last one silently")
+		}
+		seen[g.m.ID] = true
+	}
+	if f.got[2].m.TTL != 2*time.Hour {
+		t.Fatal("morning", f.got[2].m)
+	}
+	do(t, c, r, "/shown", url.Values{"id": {f.got[2].m.ID}})
+	do(t, c, r, "/shown", url.Values{"id": {"nonsense"}})
+	ts, _ := r.a.St.MessageTally()
+	n := 0
+	for _, x := range ts {
+		if x.B == "delivered" {
+			n += x.N
+			if x.A != "morning" {
+				t.Fatal(x)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatal(ts)
+	}
+}

@@ -35,11 +35,19 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let n = {};
   try { n = e.data.json().notification || {}; } catch {}
-  e.waitUntil(self.registration.showNotification(n.title || "The Goodnight Minute", {
-    body: n.body || "Your minute is here when you want it.",
-    tag: n.tag || "goodnight", icon: "/static/icon-192.png", badge: "/static/badge.png",
-    data: { url: n.navigate || "/" },
-  }));
+  const tag = n.tag || String(Date.now());
+  e.waitUntil((async () => {
+    await self.registration.showNotification(n.title || "The Goodnight Minute", {
+      body: n.body || "Your minute is here when you want it.",
+      tag, icon: "/static/icon-192.png", badge: "/static/badge.png",
+      data: { url: n.navigate || "/" },
+    });
+    // Clear older ones, and say this one was shown, so a missing one can be traced.
+    await Promise.allSettled([
+      self.registration.getNotifications().then((all) => all.forEach((o) => o.tag !== tag && o.close())),
+      n.tag && fetch("/shown", { method: "POST", body: new URLSearchParams({ id: n.tag }) }),
+    ]);
+  })());
 });
 
 self.addEventListener("notificationclick", (e) => {

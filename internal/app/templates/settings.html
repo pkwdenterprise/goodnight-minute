@@ -13,6 +13,8 @@
 <p>{{if .P.PauseUntil}}Reminders start again on {{day .P.PauseUntil}}.{{else}}No reminders until you turn them back on.{{end}}</p>
 <form method="post"><button class="button" name="action" value="resume">Resume my reminders</button></form></section>
 {{end}}
+{{if and .Push (eq .P.Status "active")}}<section><h2>Check it works</h2>
+<form method="post" action="/test" class="buttons"><button>Send a test notification</button></form></section>{{end}}
 <form method="post" class="long">
 {{template "prefs" .}}
 <button class="button" name="action" value="save">Save changes</button>

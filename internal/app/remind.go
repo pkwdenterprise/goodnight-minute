@@ -182,7 +182,7 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	}
 	// Proof that it works, while they are still looking.
 	status := a.send(r.Context(), p.ID, "", "welcome", note{push: push.Message{Title: "Reminders are on",
-		Body: a.firstText(p), URL: a.PublicURL + "/", Tag: "goodnight"}})
+		Body: a.firstText(p), URL: a.PublicURL + "/"}})
 	next := "/on"
 	if status != "sent" {
 		next = "/on?check=1"
@@ -201,6 +201,29 @@ func (a *App) remindOn(w http.ResponseWriter, r *http.Request) {
 		v.Err = "The test notification didn't go through. Check that notifications are allowed for this app, then turn reminders on again."
 	}
 	a.render(w, 200, "on", v)
+}
+
+// test sends a notification now, so nobody has to wait for bedtime to find out.
+func (a *App) test(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.member(r)
+	if !ok {
+		http.Redirect(w, r, "/remind", 303)
+		return
+	}
+	next := "/on"
+	if !a.St.Allow("test:"+p.ID, 6, time.Hour, a.Now()) || a.send(r.Context(), p.ID, "", "test", note{push: push.Message{
+		Title: "This is a test", Body: "Your reminders will look like this.", URL: a.PublicURL + "/"}}) != "sent" {
+		next = "/on?check=1"
+	}
+	http.Redirect(w, r, next, 303)
+}
+
+// shown is the phone reporting that it displayed a notification.
+func (a *App) shown(w http.ResponseWriter, r *http.Request) {
+	if id := r.PostFormValue("id"); id != "" {
+		a.Delivery(id, "delivered", "")
+	}
+	w.WriteHeader(204)
 }
 
 // me opens settings for this browser.

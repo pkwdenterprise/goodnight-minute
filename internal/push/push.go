@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -81,7 +82,11 @@ var ErrGone = errors.New("subscription is gone")
 var ErrUnknown = errors.New("push outcome unknown")
 
 type Message struct {
-	Title, Body, URL, Tag string
+	Title, Body, URL string
+	// ID is also the notification's tag. It must differ every time: a phone
+	// that still shows one with the same tag swaps it silently, with no alert.
+	ID  string
+	TTL time.Duration // how long a phone that is off may take; 30 minutes if zero
 }
 
 type Sender struct {
@@ -118,7 +123,7 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) error {
 	// Newer iPhones show this format by themselves; the service worker reads the
 	// same fields everywhere else.
 	body, err := json.Marshal(map[string]any{"web_push": 8030, "notification": map[string]any{
-		"title": m.Title, "body": m.Body, "navigate": m.URL, "tag": m.Tag, "lang": "en-US"}})
+		"title": m.Title, "body": m.Body, "navigate": m.URL, "tag": m.ID, "lang": "en-US"}})
 	if err != nil {
 		return err
 	}
@@ -149,7 +154,11 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) error {
 	req.Header.Set("Authorization", "vapid t="+jwt+", k="+s.Public)
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", "1800") // a phone that is off should not buzz at 3 AM
+	ttl := m.TTL
+	if ttl == 0 {
+		ttl = 30 * time.Minute // a phone that is off should not buzz at 3 AM
+	}
+	req.Header.Set("TTL", strconv.Itoa(int(ttl.Seconds())))
 	req.Header.Set("Urgency", "high")
 	res, err := s.Client.Do(req)
 	if err != nil {

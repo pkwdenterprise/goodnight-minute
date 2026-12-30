@@ -164,6 +164,8 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /code/check", a.codeCheck)
 	m.HandleFunc("GET /on", a.remindOn)
 	m.HandleFunc("GET /me", a.me)
+	m.HandleFunc("POST /test", a.test)
+	m.HandleFunc("POST /shown", a.shown)
 	m.HandleFunc("POST /device", a.device)
 	m.HandleFunc("GET /joined", func(w http.ResponseWriter, r *http.Request) {
 		a.render(w, 200, "joined", view{Title: "Check your texts", Light: "dim", NoIndex: true})
