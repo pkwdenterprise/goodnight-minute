@@ -197,3 +197,50 @@ func TestRefusedLoginsDontUseUpTries(t *testing.T) {
 		t.Fatal("real sends must still be limited", last)
 	}
 }
+
+func TestTwilioCheck(t *testing.T) {
+	ac, va, tok := "AC"+strings.Repeat("a1", 16), "VA"+strings.Repeat("b2", 16), strings.Repeat("c3", 16)
+	accountOK, service := true, 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.Method != "GET" {
+			t.Error("the check must not send anything")
+		}
+		if strings.Contains(q.URL.Path, "/Accounts/") {
+			if !accountOK {
+				w.WriteHeader(401)
+				w.Write([]byte(`{"code":20003,"message":"Authenticate"}`))
+				return
+			}
+			w.Write([]byte(`{"status":"active","type":"Trial"}`))
+			return
+		}
+		w.WriteHeader(service)
+		if service == 200 {
+			w.Write([]byte(`{"friendly_name":"Goodnight","code_length":4}`))
+		} else {
+			w.Write([]byte(`{"code":8001,"message":"actor doesn't have any assertions"}`))
+		}
+	}))
+	defer srv.Close()
+	v := &sms.Verify{User: ac, Password: tok, ServiceSID: va, BaseURL: srv.URL}
+	check := func(want ...string) {
+		t.Helper()
+		got := strings.Join(v.Diagnose(context.Background()), "\n")
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Fatalf("missing %q in\n%s", w, got)
+			}
+		}
+		if strings.Contains(got, tok) || strings.Contains(got, va) || strings.Contains(got, ac) {
+			t.Fatal("leaked a value")
+		}
+	}
+	check("Type Trial, status active", `named "Goodnight"`, "4 digits")
+	service = 401
+	check("login accepted", "HTTP 401, code 8001: actor")
+	service = 404
+	check("not found in this account")
+	accountOK = false
+	v.Password = tok + " x"
+	check("Account: refused. HTTP 401, code 20003", "auth token has the wrong shape")
+}

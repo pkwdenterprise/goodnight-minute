@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -38,6 +40,7 @@ type Report struct {
 	Awake                              int
 	Testers                            []testerRow
 	Codes                              []string
+	Twilio                             []string // what a test of the settings found
 	MissingAudio                       []string
 }
 type msgRow struct {
@@ -242,6 +245,12 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.fail(w, err)
 		return
+	}
+	if d, ok := a.Verify.(interface {
+		Diagnose(context.Context) []string
+	}); ok {
+		rep.Twilio = d.Diagnose(r.Context())
+		slog.Info("twilio check", "found", strings.Join(rep.Twilio, " "))
 	}
 	a.render(w, 200, "admin", view{Title: "Pilot results", Light: "plain", NoIndex: true, Data: rep})
 }
