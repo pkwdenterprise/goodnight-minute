@@ -2,7 +2,7 @@
 
 One evening reminder, one minute, then a phone-free night. A single Go program serves the pages, sends the reminders and shows the pilot results. It runs on Vercel with a Neon Postgres database, or on any server with a disk using SQLite.
 
-**Reminders are app notifications.** People turn them on at `/remind`; signup asks for a name and a confirmed mobile number once Twilio Verify is set up (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SID`), and for neither before that. The number is only for asking testers how it went; the results page lists them. The messages go through Apple's and Google's push services, encrypted, using a key derived from `DATA_KEY`. On an iPhone, the site has to be added to the home screen first (iOS 16.4 or later).
+**Reminders are app notifications.** People turn them on at `/remind`; signup asks for a name and a confirmed mobile number once Twilio Verify is set up (`TWILIO_API_KEY`, `TWILIO_API_SECRET`, `TWILIO_VERIFY_SID`), and for neither before that. The number is only for asking testers how it went; the results page lists them. The messages go through Apple's and Google's push services, encrypted, using a key derived from `DATA_KEY`. On an iPhone, the site has to be added to the home screen first (iOS 16.4 or later).
 
 **Texting is built but switched off.** It turns on when the four Twilio settings are present, with its own signup form at `/join`. The section "Go live" below is about texting; skip steps 1 and 3 without it.
 
@@ -41,7 +41,7 @@ No accounts or keys are needed and no real texts are sent. Open the signup page 
 | `ADMIN_PASSWORD` | At least 12 characters |
 | `OPERATOR_NAME`, `SUPPORT_EMAIL` | Shown on the site |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `DISPLAY_NUMBER` | Only for texting, all four together |
-| `TWILIO_VERIFY_SID` | Starts with `VA`. With the account SID and token, signup confirms a mobile number |
+| `TWILIO_API_KEY`, `TWILIO_API_SECRET`, `TWILIO_VERIFY_SID` | Together, these make signup confirm a mobile number. They start with `SK`, anything, and `VA` |
 
 Until the first ones are set, the site shows a list of what's missing. Add `PUBLIC_URL` when you attach your own domain.
 

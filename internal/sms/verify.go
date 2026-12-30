@@ -27,10 +27,12 @@ const (
 // Verify is Twilio Verify. Twilio makes, sends and checks the code, so this
 // program never sees one until the person types it.
 type Verify struct {
-	AccountSID, AuthToken string
-	ServiceSID            string // VA...
-	BaseURL               string // tests only
-	Client                *http.Client
+	// User and Password are an API key (SK...) and its secret, or the account
+	// SID and auth token.
+	User, Password string
+	ServiceSID     string // VA...
+	BaseURL        string // tests only
+	Client         *http.Client
 }
 
 func (v *Verify) post(ctx context.Context, path string, f url.Values) (status string, err error) {
@@ -44,7 +46,7 @@ func (v *Verify) post(ctx context.Context, path string, f url.Values) (status st
 	if err != nil {
 		return "", err
 	}
-	req.SetBasicAuth(v.AccountSID, v.AuthToken)
+	req.SetBasicAuth(v.User, v.Password)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	c := v.Client
 	if c == nil {

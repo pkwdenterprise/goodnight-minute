@@ -144,7 +144,7 @@ func TestVerifyTalksToTwilio(t *testing.T) {
 	status, body := 201, `{"status":"pending"}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		u, p, _ := q.BasicAuth()
-		if u != "AC1" || p != "tok" {
+		if u != "SK1" || p != "tok" {
 			t.Error("auth")
 		}
 		path, to = q.URL.Path, q.PostFormValue("To")
@@ -152,7 +152,7 @@ func TestVerifyTalksToTwilio(t *testing.T) {
 		w.Write([]byte(body))
 	}))
 	defer srv.Close()
-	v := &sms.Verify{AccountSID: "AC1", AuthToken: "tok", ServiceSID: "VA1", BaseURL: srv.URL}
+	v := &sms.Verify{User: "SK1", Password: "tok", ServiceSID: "VA1", BaseURL: srv.URL}
 	if err := v.Start(context.Background(), "+14155550123"); err != nil || path != "/v2/Services/VA1/Verifications" || to != "+14155550123" {
 		t.Fatal(err, path, to)
 	}

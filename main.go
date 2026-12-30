@@ -184,17 +184,22 @@ func run() error {
 	a.Push, a.PushKey = notify, notify.Public
 	// Confirming numbers is optional too. A half-finished setup leaves it off and
 	// says so on the results page, so the site never goes down over it.
-	verify := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SID"}
-	acct, svc := env("TWILIO_ACCOUNT_SID", ""), env("TWILIO_VERIFY_SID", "")
-	switch n := unset(verify); {
+	// An API key is the better login, since it can be revoked on its own. The
+	// account SID and auth token work too.
+	login := []string{"TWILIO_API_KEY", "TWILIO_API_SECRET"}
+	if len(unset(login)) == 2 && env("TWILIO_AUTH_TOKEN", "") != "" {
+		login = []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"}
+	}
+	user, svc := env(login[0], ""), env("TWILIO_VERIFY_SID", "")
+	switch n := unset(append(login, "TWILIO_VERIFY_SID")); {
 	case len(n) > 0:
 		a.VerifyOff = "To ask for one, set " + strings.Join(n, ", ") + "."
-	case !strings.HasPrefix(acct, "AC"):
-		a.VerifyOff = "TWILIO_ACCOUNT_SID should start with AC."
+	case !strings.HasPrefix(user, "SK") && !strings.HasPrefix(user, "AC"):
+		a.VerifyOff = "TWILIO_API_KEY should start with SK."
 	case !strings.HasPrefix(svc, "VA"):
 		a.VerifyOff = "TWILIO_VERIFY_SID should start with VA."
 	default:
-		a.Verify = &sms.Verify{AccountSID: acct, AuthToken: o.AuthToken, ServiceSID: svc}
+		a.Verify = &sms.Verify{User: user, Password: env(login[1], ""), ServiceSID: svc}
 	}
 	if *dev {
 		start := time.Now()
