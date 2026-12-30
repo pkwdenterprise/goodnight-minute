@@ -120,6 +120,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, participant_id TEXT NOT NULL, night_id TEXT, kind TEXT, status TEXT, error TEXT, at INTEGER
 );
+CREATE TABLE IF NOT EXISTS seen (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (source TEXT, event TEXT, n INTEGER, PRIMARY KEY (source, event));
 CREATE TABLE IF NOT EXISTS limits (key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 `
@@ -568,7 +569,7 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 	for _, q := range []string{
-		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`,
+		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`, `DELETE FROM seen WHERE participant_id=?`,
 		`DELETE FROM nights WHERE participant_id=?`, `DELETE FROM participants WHERE id=?`} {
 		if _, err := s.activity.Exec(q, id); err != nil {
 			return err
@@ -737,6 +738,36 @@ func (s *Store) UpdateMessage(id, status, errCode string) (m Message, err error)
 		err = ErrNotFound
 	}
 	return
+}
+
+// MessagesFor returns one participant's latest messages, newest first.
+func (s *Store) MessagesFor(pid string, max int) ([]Message, error) {
+	rows, err := s.activity.Query(`SELECT id,participant_id,night_id,kind,status,error,at FROM messages WHERE participant_id=? ORDER BY at DESC LIMIT ?`, pid, max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		var t int64
+		if err := rows.Scan(&m.ID, &m.ParticipantID, &m.NightID, &m.Kind, &m.Status, &m.Error, &t); err != nil {
+			return nil, err
+		}
+		m.At = at(t)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// Unread counts messages since this participant last looked.
+func (s *Store) Unread(pid string) (n int) {
+	s.activity.QueryRow(`SELECT COUNT(*) FROM messages WHERE participant_id=? AND at>COALESCE((SELECT at FROM seen WHERE participant_id=?),0)`, pid, pid).Scan(&n)
+	return
+}
+
+func (s *Store) SetSeen(pid string, now time.Time) {
+	s.activity.Exec(`INSERT INTO seen VALUES (?,?) ON CONFLICT(participant_id) DO UPDATE SET at=excluded.at`, pid, unix(now))
 }
 
 type Tally struct {

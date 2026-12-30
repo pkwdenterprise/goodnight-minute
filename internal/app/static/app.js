@@ -514,3 +514,24 @@ if (rest) {
     else held?.release().catch(() => {});
   });
 }
+
+// ---- the bell ----
+
+const badge = document.querySelector(".bell .badge");
+const notices = document.querySelector(".notices");
+async function ring() {
+  if (notices) return location.reload(); // the list itself is open
+  if (!badge) return;
+  try {
+    const n = Number((await (await fetch("/bell/count")).json()).unread);
+    badge.textContent = n > 9 ? "9+" : n;
+    badge.hidden = !n;
+    badge.parentElement.setAttribute("aria-label", n ? `Notifications, ${n} new` : "Notifications");
+  } catch {} // offline: leave it as it was
+}
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "bell") ring(); });
+if (badge) {
+  // Going back to a page, or picking the phone up again, shows it as it was.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ring(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) ring(); });
+}

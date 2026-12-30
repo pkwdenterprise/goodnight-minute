@@ -309,3 +309,17 @@ body:has(.iphone:not([hidden])) main{padding-bottom:6rem}
 .second[hidden]{display:none}
 .told{margin-top:.75rem;font-weight:700}
 .told:empty{display:none}
+
+/* the bell, and what it opens */
+.bell{position:absolute;z-index:3;top:max(.5rem,env(safe-area-inset-top));right:max(.5rem,env(safe-area-inset-right));width:2.75rem;height:2.75rem;display:grid;place-items:center;color:var(--soft)}
+.bell svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.badge{position:absolute;top:.25rem;right:.125rem;min-width:1.125rem;height:1.125rem;padding:0 .25rem;border-radius:1rem;background:var(--act);color:var(--on-act,#2c1727);font:700 .75rem/1.125rem Atkinson,system-ui,sans-serif;text-align:center}
+.badge[hidden]{display:none}
+.notices{list-style:none;padding:0;margin:0 0 1.5rem}
+.notices li{padding:.875rem 0;border-top:1px solid var(--line)}
+.notices li:last-child{border-bottom:1px solid var(--line)}
+.notices :is(a,b){font-weight:700}
+.notices :is(span,small){display:block}
+.notices small{color:var(--soft);font-size:.9375rem;margin-top:.25rem}
+.notices em{font-style:normal;font-size:.8125rem;font-weight:700;background:var(--act);color:var(--on-act,#2c1727);border-radius:1rem;padding:.0625rem .5rem}
+.back{margin-top:1.5rem}

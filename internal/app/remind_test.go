@@ -371,3 +371,42 @@ func TestEveryNotificationAlerts(t *testing.T) {
 		t.Fatal(ts)
 	}
 }
+
+func TestBell(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	do(t, c, r, "/on", url.Values{})
+	r.until("2027-01-03 09:00")
+	count := func() string { _, b, _ := do(t, c, r, "/bell/count", nil); return jsonField(b, "unread") }
+	if n := count(); n != "3" {
+		t.Fatal("unread", n)
+	}
+	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, "Notifications, 3 new") {
+		t.Fatal("no badge")
+	}
+	do(t, c, r, "/shown", url.Values{"id": {f.got[2].m.ID}})
+	_, b, _ := do(t, c, r, "/bell", nil)
+	for _, want := range []string{"How did last night go?", "Shown on your phone", "not confirmed", "Coming up", "Today at 10:00 PM"} {
+		if !strings.Contains(b, want) {
+			t.Fatal("missing", want, b)
+		}
+	}
+	if count() != "0" {
+		t.Fatal("looking didn't clear it")
+	}
+	if _, b, _ := do(t, c, r, "/bell/"+f.got[2].m.ID, nil); !strings.Contains(b, "last night") {
+		t.Fatal("morning entry didn't open", b)
+	}
+	// Someone else can't open it, and strangers have no bell.
+	x := newClient()
+	if _, b, _ := do(t, x, r, "/", nil); strings.Contains(b, `class="bell"`) {
+		t.Fatal("bell for a stranger")
+	}
+	if _, _, at := do(t, x, r, "/bell/"+f.got[2].m.ID, nil); !strings.HasSuffix(at, "/remind") {
+		t.Fatal(at)
+	}
+	do(t, c, r, "/test", url.Values{"from": {"bell"}})
+	if len(f.got) != 4 {
+		t.Fatal("no test sent")
+	}
+}

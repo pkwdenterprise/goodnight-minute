@@ -214,6 +214,8 @@ func (a *App) test(w http.ResponseWriter, r *http.Request) {
 	if !a.St.Allow("test:"+p.ID, 6, time.Hour, a.Now()) || a.send(r.Context(), p.ID, "", "test", note{push: push.Message{
 		Title: "This is a test", Body: "Your reminders will look like this.", URL: a.PublicURL + "/"}}) != "sent" {
 		next = "/on?check=1"
+	} else if r.PostFormValue("from") == "bell" {
+		next = "/bell"
 	}
 	http.Redirect(w, r, next, 303)
 }

@@ -89,6 +89,7 @@ type view struct {
 	Phone      bool       // signup asks for a name and number
 	Ask        bool       // a question is waiting for this member
 	Member     bool       // this browser has reminders set up
+	Unread     int        // for the bell
 	Push       bool       // reached by notification, not text
 	Err        string
 	Note       string
@@ -164,6 +165,10 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /code/check", a.codeCheck)
 	m.HandleFunc("GET /on", a.remindOn)
 	m.HandleFunc("GET /me", a.me)
+	m.HandleFunc("GET /bell", a.bell)
+	m.HandleFunc("GET /bell/count", a.bellCount)
+	m.HandleFunc("GET /bell/{id}", a.bellOpen)
+	m.HandleFunc("POST /bell/seen", a.bellSeen)
 	m.HandleFunc("POST /test", a.test)
 	m.HandleFunc("POST /shown", a.shown)
 	m.HandleFunc("POST /device", a.device)
@@ -241,7 +246,7 @@ func (a *App) wrap(h http.Handler) http.Handler {
 		if !a.Dev {
 			hd.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		if strings.HasPrefix(r.URL.Path, "/n/") || slices.Contains([]string{"/admin", "/me", "/on", "/remind"}, r.URL.Path) {
+		if strings.HasPrefix(r.URL.Path, "/n/") || slices.Contains([]string{"/admin", "/me", "/bell", "/on", "/remind"}, r.URL.Path) {
 			hd.Set("Cache-Control", "no-store")
 			hd.Set("X-Robots-Tag", "noindex")
 		}
@@ -284,10 +289,13 @@ func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 	src := source(r.URL.Query().Get("src"))
 	a.countSource(src, "visit")
 	p, member := a.member(r)
-	ask := member && a.asking(p) != ""
+	ask, unread := member && a.asking(p) != "", 0
+	if member {
+		unread = a.St.Unread(p.ID)
+	}
 	w.Header().Set("Cache-Control", "private, no-cache")
 	c, _ := pilot.ClipByID(homeClip)
-	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Ask: ask, Note: a.closed()})
+	a.render(w, 200, "landing", view{Title: "A small, gentle ritual to end your day", Light: "lamp", Data: src, Clip: c, Long: pilot.LongScan, Member: member, Unread: unread, Ask: ask, Note: a.closed()})
 }
 
 // countSource keeps made-up ?src= values from filling the table.
@@ -637,6 +645,7 @@ func (a *App) nightAct(w http.ResponseWriter, r *http.Request, c linkCtx) {
 			return
 		}
 	}
+	a.St.SetSeen(c.p.ID, now)
 	err := a.engage(c.p.ID, c.n.ID, func(n *pilot.Night, p *pilot.Participant) {
 		if tz := r.PostFormValue("tz"); validZone(tz) {
 			p.TZ = tz // the phone may have travelled

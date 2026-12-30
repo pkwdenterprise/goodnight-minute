@@ -189,17 +189,17 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 	link := a.PublicURL + "/n/" + tok
 	var body string
 	n := push.Message{URL: link}
+	n.Title, n.Body = words(o.kind)
 	switch o.kind {
 	case "evening":
 		body = "The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. " + link + " Reply STOP to opt out."
-		n.Title, n.Body, n.URL = "Ready to wind down?", "Your minute is here when you want it.", link+tonightFirst(o.p)
+		n.URL = link + tonightFirst(o.p)
 	case "gentle":
 		body = "The Goodnight Minute: Your evening minute is here if you'd like it. If not, we'll stay quiet. " + link + " Reply STOP to opt out."
-		n.Title, n.Body, n.URL = "Your evening minute is here if you'd like it", "If not, we'll stay quiet.", link+tonightFirst(o.p)
+		n.URL = link + tonightFirst(o.p)
 	case "morning":
 		body = "The Goodnight Minute: How did last night go? Did you put the phone down within five minutes of the check-in and stay off your feeds until morning? " +
 			"Reply 1 Yes, 2 No, 3 Already off, 4 Skipped. Or tap: " + link
-		n.Title, n.Body = "How did last night go?", "One quick question, only if you feel like it."
 		n.TTL = 2 * time.Hour // still worth answering later in the morning
 	}
 	status := a.send(ctx, o.p.ID, o.night.ID, o.kind, note{body, n})

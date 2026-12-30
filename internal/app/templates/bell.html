@@ -1,0 +1,10 @@
+{{define "main"}}
+<h1>Notifications</h1>
+<section><h2>Coming up</h2>
+<ul class="notices">{{range .Data.Next}}<li><b>{{.Title}}</b>{{if .When}}<span>{{.When}}</span>{{end}}</li>{{else}}<li>The pilot has ended, so nothing more is planned.</li>{{end}}</ul></section>
+<section><h2>Sent to you</h2>
+{{if .Data.Items}}<ul class="notices">{{range .Data.Items}}<li{{if .New}} class="new"{{end}}>{{if .Open}}<a href="/bell/{{.ID}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}{{if .New}} <em>New</em>{{end}}{{if .Body}}<span>{{.Body}}</span>{{end}}<small>{{.When}}. {{.State}}.</small></li>{{end}}</ul>
+{{else}}<p>Nothing yet.</p>{{end}}</section>
+{{if eq .P.Status "active"}}<form method="post" action="/test" class="buttons"><input type="hidden" name="from" value="bell"><button>Send a test notification</button></form>{{end}}
+<p class="back"><a href="/">Back to the lamp</a></p>
+{{end}}

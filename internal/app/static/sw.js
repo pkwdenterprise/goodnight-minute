@@ -47,11 +47,14 @@ self.addEventListener("push", (e) => {
       self.registration.getNotifications().then((all) => all.forEach((o) => o.tag !== tag && o.close())),
       n.tag && fetch("/shown", { method: "POST", body: new URLSearchParams({ id: n.tag }) }),
     ]);
+    // Any page that is open can update its bell.
+    for (const c of await clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage("bell");
   })());
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  e.waitUntil(fetch("/bell/seen", { method: "POST" }).catch(() => {}));
   const url = new URL(e.notification.data?.url || "/", location.origin);
   if (url.origin !== location.origin) return;
   e.waitUntil(clients.matchAll({ type: "window" }).then(async (open) => {
