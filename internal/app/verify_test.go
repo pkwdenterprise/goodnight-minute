@@ -178,3 +178,22 @@ func TestTwilioReasonsHideNumbers(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRefusedLoginsDontUseUpTries(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	f := &fakeCodes{err: &sms.APIError{Code: 8001, Status: 401}}
+	r.a.Verify = f
+	for range 8 {
+		if code, _, _ := do(t, c, r, "/code", url.Values{"phone": {"4155550123"}}); code != 422 {
+			t.Fatal("limited by our own fault", code)
+		}
+	}
+	f.err = nil
+	last := 0
+	for range 5 {
+		last, _, _ = do(t, c, r, "/code", url.Values{"phone": {"4155550123"}})
+	}
+	if last != 429 {
+		t.Fatal("real sends must still be limited", last)
+	}
+}

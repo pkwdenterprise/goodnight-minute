@@ -274,6 +274,11 @@ func (s *Store) Allow(key string, max int, per time.Duration, now time.Time) boo
 	return err == nil
 }
 
+// Refund takes back one use of key at now, for a try that never happened.
+func (s *Store) Refund(key string, now time.Time) {
+	s.activity.Exec(`DELETE FROM limits WHERE key_hash=? AND at=?`, s.phoneHash("limit:"+key), now.Unix())
+}
+
 func (s *Store) Close() { s.contacts.Close(); s.activity.Close() }
 
 func (s *Store) Ping() error {

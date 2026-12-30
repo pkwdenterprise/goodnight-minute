@@ -94,11 +94,19 @@ func (a *App) codeSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Each text costs money, and strangers could be sent codes they didn't ask for.
-	if !a.St.Allow("codeip:"+a.clientIP(r), 6, time.Hour, now) || !a.St.Allow("codeto:"+phone, 4, time.Hour, now) || !a.St.Allow("codes", 60, 24*time.Hour, now) {
+	byIP, byPhone := "sendip:"+a.clientIP(r), "sendto:"+phone
+	if !a.St.Allow(byIP, 6, time.Hour, now) || !a.St.Allow(byPhone, 4, time.Hour, now) || !a.St.Allow("sends", 60, 24*time.Hour, now) {
 		answer(w, 429, "error", "Too many codes for now. Try again in an hour.")
 		return
 	}
 	if err := a.Verify.Start(r.Context(), phone); err != nil {
+		// Our setup or Twilio is at fault, so nothing was sent. Don't use up their tries.
+		var e *sms.APIError
+		if errors.As(err, &e) && (e.Status == 401 || e.Status == 403 || e.Status >= 500) {
+			a.St.Refund(byIP, now)
+			a.St.Refund(byPhone, now)
+			a.St.Refund("sends", now)
+		}
 		answer(w, 422, "error", a.codeError(err))
 		return
 	}
