@@ -41,7 +41,7 @@ func (d db) q(s string) string {
 	if !d.pg {
 		return s
 	}
-	s = strings.NewReplacer("{contacts}", "vault.contacts", "{devices}", "vault.devices").Replace(s)
+	s = strings.NewReplacer("{contacts}", "vault.contacts", "{devices}", "vault.devices", "{people}", "vault.people").Replace(s)
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
@@ -63,7 +63,7 @@ func plain(d db, s string) string {
 	if d.pg {
 		return s
 	}
-	return strings.NewReplacer("{contacts}", "contacts", "{devices}", "devices").Replace(s)
+	return strings.NewReplacer("{contacts}", "contacts", "{devices}", "devices", "{people}", "people").Replace(s)
 }
 
 type Store struct {
@@ -89,6 +89,14 @@ CREATE TABLE IF NOT EXISTS {devices} (
   consent_version TEXT NOT NULL,
   consent_at INTEGER NOT NULL,
   morning_consent_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS {people} (
+  participant_id TEXT PRIMARY KEY,
+  name_enc BLOB NOT NULL,
+  phone_enc BLOB NOT NULL,
+  phone_hash TEXT NOT NULL UNIQUE,
+  consent_version TEXT NOT NULL,
+  confirmed_at INTEGER NOT NULL
 );`
 
 const activitySchema = `
@@ -398,6 +406,82 @@ func (s *Store) DropDevice(id string) error {
 	return err
 }
 
+// ---- people ----
+
+// Person is a tester who confirmed their number. It is how we reach them to ask
+// how it went; no reminder is ever sent to it.
+type Person struct {
+	Name, Phone string
+	Confirmed   time.Time
+}
+
+func (s *Store) seal(v, bind string) []byte {
+	nonce := make([]byte, s.aead.NonceSize())
+	rand.Read(nonce)
+	return s.aead.Seal(nonce, nonce, []byte(v), []byte(bind))
+}
+
+func (s *Store) unseal(enc []byte, bind string) (string, error) {
+	n := s.aead.NonceSize()
+	if len(enc) < n {
+		return "", errors.New("corrupt record")
+	}
+	b, err := s.aead.Open(nil, enc[:n], enc[n:], []byte(bind))
+	return string(b), err
+}
+
+func (s *Store) SetPerson(id string, p Person, consentVersion string) error {
+	if _, err := s.contacts.Exec(`DELETE FROM {people} WHERE participant_id=?`, id); err != nil {
+		return err
+	}
+	_, err := s.contacts.Exec(`INSERT INTO {people} VALUES (?,?,?,?,?,?)`, id, s.seal(p.Name, id+"/name"), s.seal(p.Phone, id+"/phone"),
+		s.phoneHash("person:"+p.Phone), consentVersion, unix(p.Confirmed))
+	return err
+}
+
+func (s *Store) People() (map[string]Person, error) {
+	rows, err := s.contacts.Query(`SELECT participant_id,name_enc,phone_enc,confirmed_at FROM {people}`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Person{}
+	for rows.Next() {
+		var id string
+		var name, phone []byte
+		var t int64
+		if err := rows.Scan(&id, &name, &phone, &t); err != nil {
+			return nil, err
+		}
+		p := Person{Confirmed: at(t)}
+		if p.Name, err = s.unseal(name, id+"/name"); err != nil {
+			return nil, err
+		}
+		if p.Phone, err = s.unseal(phone, id+"/phone"); err != nil {
+			return nil, err
+		}
+		out[id] = p
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) HasPerson(id string) bool {
+	var n int
+	return s.contacts.QueryRow(`SELECT COUNT(*) FROM {people} WHERE participant_id=?`, id).Scan(&n) == nil && n > 0
+}
+
+func (s *Store) IDByPerson(phone string) (string, error) {
+	var id string
+	err := s.contacts.QueryRow(`SELECT participant_id FROM {people} WHERE phone_hash=?`, s.phoneHash("person:"+phone)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
+// Sign returns a code only this program can make for v.
+func (s *Store) Sign(v string) string { return s.phoneHash("sign:" + v) }
+
 // ---- participants ----
 
 const pCols = `id,created_at,confirmed_at,source,tz,evening,quiet_start,quiet_end,path,ritual,themes,
@@ -475,6 +559,9 @@ func (s *Store) Delete(id string) error {
 	if err := s.DropDevice(id); err != nil {
 		return err
 	}
+	if _, err := s.contacts.Exec(`DELETE FROM {people} WHERE participant_id=?`, id); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`,
 		`DELETE FROM nights WHERE participant_id=?`, `DELETE FROM participants WHERE id=?`} {
@@ -488,7 +575,7 @@ func (s *Store) Delete(id string) error {
 // Purge removes everything that could identify someone after the pilot. What
 // remains is structured activity under random IDs that no longer map to anyone.
 func (s *Store) Purge() error {
-	for _, q := range []string{`DELETE FROM {contacts}`, `DELETE FROM {devices}`} {
+	for _, q := range []string{`DELETE FROM {contacts}`, `DELETE FROM {devices}`, `DELETE FROM {people}`} {
 		if _, err := s.contacts.Exec(q); err != nil {
 			return err
 		}

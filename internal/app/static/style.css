@@ -299,3 +299,13 @@ th{color:var(--soft);font-weight:400}
 body:has(.iphone:not([hidden])) main{padding-bottom:6rem}
 @keyframes bob{to{transform:translateY(.375rem)}}
 @media (prefers-reduced-motion:reduce){.demo *,.coach .arrow{animation:none!important}.demo :is(.sheet,.a1){display:none}}
+
+/* name and number at signup */
+.who input:not([type=hidden]){display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--line);border-radius:.625rem;background:var(--field);color:var(--ink);font:inherit;font-size:1.125rem}
+.who .code input{font-size:1.5rem;letter-spacing:.35em}
+.who .hint{margin-top:.625rem}
+.second{display:block;margin-top:1rem;width:100%;padding:.9375rem 1.25rem;border:1px solid var(--act);border-radius:.625rem;background:none;color:var(--act);font:700 1.0625rem/1.3 Atkinson,system-ui,sans-serif;cursor:pointer}
+.second:disabled{opacity:.55;cursor:default}
+.second[hidden]{display:none}
+.told{margin-top:.75rem;font-weight:700}
+.told:empty{display:none}

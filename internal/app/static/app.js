@@ -331,12 +331,80 @@ if (remind) {
     button.textContent = "Turn on reminders";
     if (text) error.scrollIntoView({ block: "center" });
   };
+  // A name and a confirmed number, when signup asks for them.
+  const who = remind.querySelector(".who");
+  const proof = who && remind.elements.proof;
+  const ready = () => { button.disabled = !reg || (who && !proof.value); };
+  if (who) {
+    const { phone, code } = remind.elements;
+    const send = who.querySelector("[data-send]");
+    const told = who.querySelector(".told");
+    const box = who.querySelector(".code");
+    const ask = async (path, fields) => {
+      say("");
+      ready();
+      try {
+        const res = await fetch(path, { method: "POST", body: new URLSearchParams(fields) });
+        return await res.json();
+      } catch {
+        return { error: "That didn't go through. Check your connection and try again." };
+      }
+    };
+    const wrong = (text) => { say(text); ready(); };
+    send.addEventListener("click", async () => {
+      if (!remind.elements.name.reportValidity() || !phone.reportValidity()) return;
+      send.disabled = true;
+      const reply = await ask("/code", { phone: phone.value });
+      if (reply.error) {
+        send.disabled = false;
+        wrong(reply.error);
+        return;
+      }
+      box.hidden = false;
+      code.value = "";
+      code.focus();
+      told.textContent = `We texted a code to ${reply.sent}.`;
+      setTimeout(() => { send.textContent = "Text me a new code"; send.disabled = false; }, 20000);
+    });
+    let checking = false;
+    code.addEventListener("input", async () => {
+      code.value = code.value.replace(/\D/g, "").slice(0, 6);
+      if (code.value.length < 6 || checking) return;
+      checking = true;
+      const reply = await ask("/code/check", { phone: phone.value, code: code.value });
+      checking = false;
+      if (reply.error) {
+        code.select();
+        wrong(reply.error);
+        return;
+      }
+      proof.value = reply.proof;
+      box.hidden = send.hidden = true;
+      told.textContent = "Your number is confirmed. One tap left.";
+      ready();
+    });
+    // Enter in a text box would otherwise submit too early.
+    who.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || proof.value) return;
+      e.preventDefault();
+      if (e.target !== code && !send.disabled) send.click();
+    });
+    phone.addEventListener("input", () => {
+      if (!proof.value && box.hidden) return;
+      proof.value = "";
+      box.hidden = true;
+      send.hidden = send.disabled = false;
+      send.textContent = "Text me a code";
+      told.textContent = "";
+      ready();
+    });
+  }
   let reg;
   if (navigator.serviceWorker && window.PushManager && window.Notification) {
     button.disabled = true;
     navigator.serviceWorker.register("/sw.js")
       .then(() => navigator.serviceWorker.ready)
-      .then((r) => { reg = r; button.disabled = false; })
+      .then((r) => { reg = r; ready(); })
       .catch(() => show("unsupported"));
   } else {
     show(apple && !installed ? "install" : "unsupported");

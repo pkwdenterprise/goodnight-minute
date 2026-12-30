@@ -9,6 +9,7 @@ import (
 
 	"goodnight/internal/pilot"
 	"goodnight/internal/push"
+	"goodnight/internal/sms"
 	"goodnight/internal/store"
 )
 
@@ -62,6 +63,7 @@ func (a *App) remindPage(w http.ResponseWriter, r *http.Request) {
 		v.P = pilot.Participant{Evening: "22:00"}
 		v.Note = a.closed()
 	}
+	v.Phone = a.Verify != nil && !(ok && a.St.HasPerson(p.ID))
 	a.render(w, 200, "remind", v)
 }
 
@@ -105,6 +107,25 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 			back = err == nil
 		}
 	}
+	// A confirmed number is a person: the same one on a new phone keeps their
+	// history and their place.
+	var who *store.Person
+	if a.Verify != nil && !(back && a.St.HasPerson(old.ID)) {
+		phone, name := sms.Normalize(r.PostFormValue("phone")), personName(r.PostFormValue("name"))
+		if name == "" {
+			answer(w, 422, "error", "Enter your name.")
+			return
+		}
+		if !a.proven(phone, r.PostFormValue("proof")) {
+			answer(w, 422, "error", "Confirm your number again. The last code has run out.")
+			return
+		}
+		who = &store.Person{Name: name, Phone: phone, Confirmed: now}
+		if id, err := a.St.IDByPerson(phone); err == nil {
+			old, err = a.St.Participant(id)
+			back = err == nil
+		}
+	}
 	timesErr := pilot.CheckTimes(p)
 	switch {
 	case !back && a.closed() != "":
@@ -137,6 +158,11 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := a.St.SaveParticipant(p); err != nil {
 			return err
+		}
+		if who != nil {
+			if err := a.St.SetPerson(p.ID, *who, consentVersion); err != nil {
+				return err
+			}
 		}
 		var morning time.Time
 		if p.MorningOn {

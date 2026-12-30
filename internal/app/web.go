@@ -86,6 +86,7 @@ type view struct {
 	N          pilot.Night
 	Clip       pilot.Clip
 	Long       pilot.Clip // home page only
+	Phone      bool       // signup asks for a name and number
 	Ask        bool       // a question is waiting for this member
 	Member     bool       // this browser has reminders set up
 	Push       bool       // reached by notification, not text
@@ -159,6 +160,8 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /on", a.morningOn)
 	m.HandleFunc("GET /remind", a.remindPage)
 	m.HandleFunc("POST /remind", a.remind)
+	m.HandleFunc("POST /code", a.codeSend)
+	m.HandleFunc("POST /code/check", a.codeCheck)
 	m.HandleFunc("GET /on", a.remindOn)
 	m.HandleFunc("GET /me", a.me)
 	m.HandleFunc("POST /device", a.device)

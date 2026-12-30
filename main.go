@@ -132,7 +132,7 @@ func run() error {
 		}
 		// Texting is optional. Reminders go out as notifications without it.
 		texting := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "DISPLAY_NUMBER"}
-		if n := unset(texting); len(n) > 0 && len(n) < len(texting) {
+		if n := unset(texting); len(n) > 0 && len(unset(texting[2:])) < 2 {
 			need = append(need, n...)
 		}
 		if missing := unset(need); len(missing) > 0 {
@@ -182,6 +182,20 @@ func run() error {
 		return err
 	}
 	a.Push, a.PushKey = notify, notify.Public
+	// Confirming numbers is optional too. A half-finished setup leaves it off and
+	// says so on the results page, so the site never goes down over it.
+	verify := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VERIFY_SID"}
+	acct, svc := env("TWILIO_ACCOUNT_SID", ""), env("TWILIO_VERIFY_SID", "")
+	switch n := unset(verify); {
+	case len(n) > 0:
+		a.VerifyOff = "To ask for one, set " + strings.Join(n, ", ") + "."
+	case !strings.HasPrefix(acct, "AC"):
+		a.VerifyOff = "TWILIO_ACCOUNT_SID should start with AC."
+	case !strings.HasPrefix(svc, "VA"):
+		a.VerifyOff = "TWILIO_VERIFY_SID should start with VA."
+	default:
+		a.Verify = &sms.Verify{AccountSID: acct, AuthToken: o.AuthToken, ServiceSID: svc}
+	}
 	if *dev {
 		start := time.Now()
 		if s := env("DEV_NOW", ""); s != "" {
@@ -189,7 +203,9 @@ func run() error {
 				return err
 			}
 		}
-		a.UseDevPhone(app.NewPhone(start))
+		ph := app.NewPhone(start)
+		a.UseDevPhone(ph)
+		a.Verify = app.DevCodes{Phone: ph}
 	}
 	if m := a.MissingAudio(); len(m) > 0 {
 		slog.Warn("these recordings are missing, so a placeholder sound plays", "files", m)

@@ -1,0 +1,173 @@
+package app
+
+import (
+	"context"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"goodnight/internal/sms"
+)
+
+type fakeCodes struct {
+	sent []string
+	err  error
+}
+
+func (f *fakeCodes) Start(_ context.Context, to string) error {
+	f.sent = append(f.sent, to)
+	return f.err
+}
+func (f *fakeCodes) Check(_ context.Context, _, code string) (bool, error) {
+	return code == "424242", f.err
+}
+
+func jsonField(b, k string) string {
+	_, s, _ := strings.Cut(b, `"`+k+`":"`)
+	s, _, _ = strings.Cut(s, `"`)
+	return s
+}
+
+func newClient() *http.Client { j, _ := cookiejar.New(nil); return &http.Client{Jar: j} }
+
+func TestSignupConfirmsTheNumber(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	codes := &fakeCodes{}
+	r.a.Verify = codes
+	if _, b, _ := do(t, c, r, "/remind", nil); !strings.Contains(b, "Mobile number") || strings.Contains(b, "No phone number") {
+		t.Fatal(b)
+	}
+	f := remindForm(subJSON("one"))
+	f.Set("name", "  Ada   Lovelace ")
+	f.Set("phone", "(415) 555-0123")
+	refused := func(why string) {
+		t.Helper()
+		if code, b, _ := do(t, c, r, "/remind", f); code != 422 {
+			t.Fatal(why, code, b)
+		}
+	}
+	refused("no proof")
+	for _, bad := range []string{"", "555", "+44 20 7946 0958", "123 456 7890"} {
+		if code, _, _ := do(t, c, r, "/code", url.Values{"phone": {bad}}); code != 422 {
+			t.Fatal(bad, code)
+		}
+	}
+	if len(codes.sent) != 0 {
+		t.Fatal("texted a bad number")
+	}
+	do(t, c, r, "/code", url.Values{"phone": {"415-555-0123"}})
+	eq(t, codes.sent, []string{"+14155550123"})
+	if code, _, _ := do(t, c, r, "/code/check", url.Values{"phone": {"4155550123"}, "code": {"000000"}}); code != 422 {
+		t.Fatal("accepted a wrong code")
+	}
+	_, b, _ := do(t, c, r, "/code/check", url.Values{"phone": {"4155550123"}, "code": {"424242"}})
+	proof := jsonField(b, "proof")
+	f.Set("proof", proof)
+	f.Set("phone", "415 555 0199")
+	refused("proof for another number")
+	f.Set("phone", "415 555 0123")
+	f.Set("proof", "9999999999."+strings.Split(proof, ".")[1])
+	refused("altered proof")
+	f.Set("proof", proof)
+	f.Set("name", " ")
+	refused("no name")
+	f.Set("name", "Ada Lovelace")
+	if code, b, _ := do(t, c, r, "/remind", f); code != 200 {
+		t.Fatal(code, b)
+	}
+	rep, err := r.a.Report()
+	if err != nil || len(rep.Testers) != 1 || rep.Testers[0].Name != "Ada Lovelace" || rep.Testers[0].Phone != "(415) 555-0123" {
+		t.Fatalf("%+v %v", rep.Testers, err)
+	}
+	// Nothing readable on disk.
+	fs, _ := filepath.Glob(filepath.Join(r.dir, "*"))
+	for _, n := range fs {
+		if raw, _ := os.ReadFile(n); strings.Contains(string(raw), "Lovelace") || strings.Contains(string(raw), "5550123") {
+			t.Fatal("plain text in", n)
+		}
+	}
+	// The same number on a new phone is the same person, not a second place.
+	f.Set("sub", subJSON("two"))
+	f.Set("evening", "21:30")
+	if code, b, _ := do(t, newClient(), r, "/remind", f); code != 200 {
+		t.Fatal(code, b)
+	}
+	if ps, _ := r.a.St.Participants(); len(ps) != 1 || ps[0].Evening != "21:30" {
+		t.Fatalf("%+v", ps)
+	}
+	// Proof runs out.
+	f.Set("sub", subJSON("three"))
+	r.until("2027-01-02 12:45")
+	if code, _, _ := do(t, newClient(), r, "/remind", f); code != 422 {
+		t.Fatal("old proof accepted")
+	}
+	// Deleting takes the name and number too.
+	ps, _ := r.a.St.Participants()
+	if err := r.a.St.Delete(ps[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := r.a.St.People(); len(m) != 0 {
+		t.Fatal(m)
+	}
+}
+
+func TestCodesAreLimitedAndErrorsExplained(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	if code, _, _ := do(t, c, r, "/code", url.Values{"phone": {"4155550123"}}); code != 404 {
+		t.Fatal("codes should be off", code)
+	}
+	f := &fakeCodes{err: &sms.APIError{Code: sms.Landline}}
+	r.a.Verify = f
+	if _, b, _ := do(t, c, r, "/code", url.Values{"phone": {"4155550123"}}); !strings.Contains(b, "landline") {
+		t.Fatal(b)
+	}
+	f.err = nil
+	last := 0
+	for range 5 {
+		last, _, _ = do(t, c, r, "/code", url.Values{"phone": {"4155550123"}})
+	}
+	if last != 429 || len(f.sent) != 4 {
+		t.Fatal(last, len(f.sent))
+	}
+	if rep, _ := r.a.Report(); !strings.Contains(strings.Join(rep.Codes, ","), "error 60205: 1") {
+		t.Fatal(rep.Codes)
+	}
+}
+
+func TestVerifyTalksToTwilio(t *testing.T) {
+	var path, to string
+	status, body := 201, `{"status":"pending"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		u, p, _ := q.BasicAuth()
+		if u != "AC1" || p != "tok" {
+			t.Error("auth")
+		}
+		path, to = q.URL.Path, q.PostFormValue("To")
+		w.WriteHeader(status)
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	v := &sms.Verify{AccountSID: "AC1", AuthToken: "tok", ServiceSID: "VA1", BaseURL: srv.URL}
+	if err := v.Start(context.Background(), "+14155550123"); err != nil || path != "/v2/Services/VA1/Verifications" || to != "+14155550123" {
+		t.Fatal(err, path, to)
+	}
+	if ok, err := v.Check(context.Background(), "+14155550123", "1"); ok || err != nil {
+		t.Fatal("pending is not approved")
+	}
+	body = `{"status":"approved"}`
+	if ok, _ := v.Check(context.Background(), "+14155550123", "1"); !ok || path != "/v2/Services/VA1/VerificationCheck" {
+		t.Fatal(path)
+	}
+	status, body = 404, `{"code":20404}`
+	if ok, err := v.Check(context.Background(), "+14155550123", "1"); ok || err != nil {
+		t.Fatal("an expired code is just a wrong code", err)
+	}
+	if err := v.Start(context.Background(), "+14155550123"); err == nil {
+		t.Fatal("a missing service must be an error")
+	}
+}

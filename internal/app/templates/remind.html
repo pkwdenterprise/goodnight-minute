@@ -18,9 +18,23 @@
 <label for="evening">When would you like to put the phone down?</label>
 <select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
 <p class="hint">We'll remind you then. Pick a time before any Sleep Focus or Do Not Disturb begins.</p>
+{{if .Phone}}<div class="who">
+<label for="name">Your name</label>
+<input type="text" id="name" name="name" autocomplete="name" maxlength="60" required>
+<label for="phone">Mobile number</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" required>
+<p class="hint">We may call or text to ask how it went. We'll text a code first, to check it's yours. Message and data rates may apply.</p>
+<button type="button" class="second" data-send>Text me a code</button>
+<div class="code" hidden>
+<label for="code">Six-digit code</label>
+<input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6">
+</div>
+<p class="told" role="status"></p>
+<input type="hidden" name="proof">
+</div>{{end}}
 <p class="error" role="alert" hidden></p>
 <button class="button">Turn on reminders</button>
-<p class="hint">Your phone will ask you to allow notifications. No phone number, no card. Free through {{day .EndDate}}.</p>
+<p class="hint">Your phone will ask you to allow notifications. {{if .Phone}}Reminders come as notifications, not texts. No card{{else}}No phone number, no card{{end}}. Free through {{day .EndDate}}.</p>
 <p class="hint">By turning this on, you confirm you're 18 or older and in the US, and agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>.</p>
 <noscript><p class="error">Reminders need JavaScript turned on.</p></noscript>
 </form>

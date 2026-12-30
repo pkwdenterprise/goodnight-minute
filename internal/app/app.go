@@ -38,7 +38,10 @@ type App struct {
 	St   *store.Store
 	SMS  sms.Sender // nil until texting is set up
 	Push Pusher     // notifications
-	Now  func() time.Time
+	// Verify confirms phone numbers at signup. Without it nobody is asked for one.
+	Verify    sms.Verifier
+	VerifyOff string // why it is off, for the results page
+	Now       func() time.Time
 
 	dev *Phone
 }

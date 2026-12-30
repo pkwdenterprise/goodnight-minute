@@ -3,9 +3,11 @@ package app
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 
 	"goodnight/internal/pilot"
 )
@@ -34,6 +36,8 @@ type Report struct {
 	Concerns                           map[string]int
 	Messages                           []msgRow
 	Awake                              int
+	Testers                            []testerRow
+	Codes                              []string
 	MissingAudio                       []string
 }
 type msgRow struct {
@@ -185,11 +189,17 @@ func (a *App) Report() (r Report, err error) {
 			r.Felt = append(r.Felt, *f)
 		}
 	}
+	if r.Testers, err = a.testers(ps, by); err != nil {
+		return
+	}
 	cs, err := a.St.Counts()
 	if err != nil {
 		return
 	}
 	for _, c := range cs {
+		if s, ok := strings.CutPrefix(c.B, "code "); ok && c.A == "twilio" {
+			r.Codes = append(r.Codes, fmt.Sprintf("%s: %d", s, c.N))
+		}
 		switch c.B {
 		case "visit":
 			row(c.A).Visits = c.N
