@@ -66,7 +66,7 @@ func (a *App) codeError(err error) string {
 		a.St.Count("twilio", "code no answer")
 		return "We couldn't reach the texting service. Wait a minute and try again."
 	}
-	slog.Error("twilio verify", "code", e.Code)
+	slog.Error("twilio verify", "code", e.Code, "http", e.Status, "reason", e.Reason())
 	a.St.Count("twilio", "code error "+strconv.Itoa(e.Code))
 	switch e.Code {
 	case sms.BadNumber:

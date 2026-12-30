@@ -60,6 +60,7 @@ func (v *Verify) post(ctx context.Context, path string, f url.Values) (status st
 	if res.StatusCode >= 300 {
 		e := &APIError{}
 		_ = json.NewDecoder(res.Body).Decode(e)
+		e.Status = res.StatusCode
 		if e.Code == 0 {
 			e.Code = res.StatusCode
 		}

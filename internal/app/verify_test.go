@@ -171,3 +171,10 @@ func TestVerifyTalksToTwilio(t *testing.T) {
 		t.Fatal("a missing service must be an error")
 	}
 }
+
+func TestTwilioReasonsHideNumbers(t *testing.T) {
+	e := &sms.APIError{Message: "The number +14155550123 or (415) 555-0123 is unverified for VA" + strings.Repeat("0a", 16) + ". See code 21608"}
+	if got := e.Reason(); got != "The number [number] or ([number] is unverified for VA.... See code 21608" && strings.Contains(got, "555") || strings.Contains(got, "0a0a") || !strings.Contains(got, "21608") {
+		t.Fatal(got)
+	}
+}

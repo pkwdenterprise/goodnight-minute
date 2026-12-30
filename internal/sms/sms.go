@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,21 @@ var ErrUnknown = errors.New("send outcome unknown")
 type APIError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Status  int    `json:"status"`
+}
+
+var private = regexp.MustCompile(`\+?\d[\d ().-]{6,}\d|\b[A-Z]{2}[0-9a-fA-F]{32}\b`)
+
+// Reason is Twilio's explanation without phone numbers or account codes, so it
+// is safe to log.
+func (e *APIError) Reason() string {
+	m := private.ReplaceAllStringFunc(e.Message, func(s string) string {
+		if len(s) == 34 && s[0] >= 'A' {
+			return s[:2] + "..."
+		}
+		return "[number]"
+	})
+	return m[:min(len(m), 400)]
 }
 
 func (e *APIError) Error() string { return fmt.Sprintf("twilio %d: %s", e.Code, e.Message) }
