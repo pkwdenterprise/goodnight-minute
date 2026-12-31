@@ -190,7 +190,8 @@ func run() error {
 	if !*dev {
 		a.Parallel = 20
 	}
-	a.Moved = env("PUBLIC_URL", "") != "" && !strings.HasSuffix(a.Host(), ".vercel.app")
+	a.Trial = env("VERCEL_ENV", "") == "preview"
+	a.Moved = !a.Trial && env("PUBLIC_URL", "") != "" && !strings.HasSuffix(a.Host(), ".vercel.app")
 	login := []string{"TWILIO_API_KEY", "TWILIO_API_SECRET"}
 	if len(unset(login)) == 2 && env("TWILIO_AUTH_TOKEN", "") != "" {
 		login = []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"}

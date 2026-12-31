@@ -13,7 +13,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -575,5 +577,54 @@ func TestLimitsAreKeptPerVisitor(t *testing.T) {
 	q.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.7")
 	if ip := a.clientIP(q); ip != "203.0.113.7" {
 		t.Fatal(ip)
+	}
+}
+
+func TestSuggestions(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("needs Node")
+	}
+	if out, err := exec.Command(node, "--test", "testdata/suggest_test.js").CombinedOutput(); err != nil {
+		t.Fatalf("%s", out)
+	}
+	// Every recording the rules can name has to exist.
+	b, _ := files.ReadFile("static/suggest.js")
+	n := 0
+	for _, id := range regexp.MustCompile(`"([a-z]+(?:-[a-z]+)+)"`).FindAllStringSubmatch(string(b), -1) {
+		if _, ok := pilot.ClipByID(id[1]); !ok {
+			t.Fatal("no recording called", id[1])
+		}
+		n++
+	}
+	if n < 7 {
+		t.Fatal("found only", n)
+	}
+}
+
+func TestSleepAnswersStayOnThePhone(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	_, b, _ := do(t, c, r, "/", nil)
+	if !strings.Contains(b, "How did you sleep?") || strings.Count(b, `name="slept"`) != strings.Count(b, `name="slept" value="well" form="none"`)*3 ||
+		strings.Count(b, `form="none"`) != 7 {
+		t.Fatal("an answer could be sent with a form")
+	}
+}
+
+func TestReminderHalfAnHourEarlier(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	if code, _, _ := do(t, c, r, "/earlier", url.Values{}); code != 401 {
+		t.Fatal(code)
+	}
+	form := remindForm(subJSON("one"))
+	form.Set("evening", "00:15")
+	do(t, c, r, "/remind", form)
+	if code, b, _ := do(t, c, r, "/earlier", url.Values{}); code != 200 || !strings.Contains(b, "11:45 PM") {
+		t.Fatal(code, b)
+	}
+	form.Set("evening", "17:15")
+	do(t, c, r, "/remind", form)
+	if code, b, _ := do(t, c, r, "/earlier", url.Values{}); code != 422 || !strings.Contains(b, "as early as") {
+		t.Fatal(code, b)
 	}
 }

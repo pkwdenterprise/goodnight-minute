@@ -1,6 +1,7 @@
 {{define "main"}}
 <h1>How did last night go?</h1>
 {{template "error" .}}
+{{template "slept" .}}
 <form method="post" action="/n/{{.Tok}}/morning">
 <fieldset><legend>Did you put the phone down within five minutes of the check-in and stay off your feeds until morning?</legend>
 <label class="row"><input type="radio" name="phone_down" value="yes" required{{if eq .N.PhoneDown "yes"}} checked{{end}}><span>Yes</span></label>
@@ -29,6 +30,6 @@
 <button class="button">Save my answer</button>
 </form>
 <p class="small"><a href="/awake">Still tired? Try something quiet</a></p>
-<p class="small"><a href="/notes">Your notes</a></p>
+<p class="small"><a href="/notes">Your nights</a></p>
 <p class="small"><a href="/n/{{.Tok}}/settings">Settings</a></p>
 {{end}}

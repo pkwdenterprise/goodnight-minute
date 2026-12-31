@@ -3,7 +3,7 @@
 // from a text, signup and results are never stored: they are private or live.
 const CACHE = "goodnight-__V__";
 const AUDIO = ["/audio/__CLIP__.mp3", "/audio/__LONG__.mp3"];
-const FILES = ["/", "/static/style.css?v=__V__", "/static/app.js?v=__V__", "/static/sleep.js?v=__V__",
+const FILES = ["/", "/static/style.css?v=__V__", "/static/app.js?v=__V__", "/static/sleep.js?v=__V__", "/static/suggest.js?v=__V__",
   "/static/literata.woff2", "/static/atkinson-400.woff2", "/static/atkinson-700.woff2", "/static/icon.svg", ...AUDIO];
 
 self.addEventListener("install", (e) => {
