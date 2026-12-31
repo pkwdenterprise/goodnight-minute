@@ -85,8 +85,9 @@ type Message struct {
 	Title, Body, URL string
 	// ID is also the notification's tag. It must differ every time: a phone
 	// that still shows one with the same tag swaps it silently, with no alert.
-	ID  string
-	TTL time.Duration // how long a phone that is off may take; 30 minutes if zero
+	ID     string
+	Silent bool          // no sound or buzz
+	TTL    time.Duration // how long a phone that is off may take; 30 minutes if zero
 }
 
 type Sender struct {
@@ -124,7 +125,7 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) error {
 	// the service worker too, so it can report back. Everywhere else the service
 	// worker reads the same fields and shows it.
 	body, err := json.Marshal(map[string]any{"web_push": 8030, "mutable": true, "notification": map[string]any{
-		"title": m.Title, "body": m.Body, "navigate": m.URL, "tag": m.ID, "lang": "en-US"}})
+		"title": m.Title, "body": m.Body, "navigate": m.URL, "tag": m.ID, "silent": m.Silent, "lang": "en-US"}})
 	if err != nil {
 		return err
 	}

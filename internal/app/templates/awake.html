@@ -5,7 +5,8 @@
 <p class="cue" aria-hidden="true"></p>
 <p class="around">Tap the moon for a slow, 23-minute body scan. You don't have to fall asleep, or reach the end.</p>
 <p class="note" role="status"></p>
-<p class="small around"><a href="/">Back</a></p>
+{{if .Ask}}<form method="post" action="/overnight" class="around quiet"><input type="hidden" name="on" value="1"><input type="hidden" name="from" value="awake"><button>Leave this on my lock screen each night</button></form>{{end}}
+<p class="small around"><a href="/?lamp=1">Turn on the lamp instead</a></p>
 <p class="small around credit">Twenty minute body scan by the UC San Diego Center for Mindfulness, from <a href="https://www.freemindfulness.org/download" rel="noopener">Free Mindfulness</a>. Shared under <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" rel="license noopener">CC BY-NC-SA 3.0</a>.</p>
 </div>
 {{end}}

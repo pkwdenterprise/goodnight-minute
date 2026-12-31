@@ -7,6 +7,8 @@
 <p><a class="button" href="/">Back to the lamp</a></p>
 {{if not .Err}}{{if .P.MorningOn}}<p>We'll also ask how it went, at {{pretty .P.Morning}} the next morning.</p>
 {{else}}<form method="post" action="/on" class="quiet"><button>Also ask me how it went the next morning</button></form>{{end}}{{end}}
+{{if not .Err}}{{if .Overnight}}<p>We'll leave a silent card on your lock screen an hour later, in case you wake in the night.</p>
+{{else}}<form method="post" action="/overnight" class="quiet"><input type="hidden" name="on" value="1"><input type="hidden" name="from" value="on"><button>Leave help on my lock screen for wakeful nights</button></form>{{end}}{{end}}
 <p class="small"><a href="/me">Change times, pause or stop</a></p>
 </div>
 {{end}}

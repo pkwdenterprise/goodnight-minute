@@ -180,7 +180,7 @@ func (a *App) remindOn(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/remind", 303)
 		return
 	}
-	v := view{Title: "Reminders are on", Light: "dim", NoIndex: true, P: p, Note: a.firstText(p)}
+	v := view{Title: "Reminders are on", Light: "dim", NoIndex: true, P: p, Note: a.firstText(p), Overnight: a.St.Overnight(p.ID)}
 	if r.URL.Query().Get("check") != "" {
 		v.Err = "The test notification didn't go through. Check that notifications are allowed for this app, then turn reminders on again."
 	}
@@ -341,4 +341,23 @@ func (a *App) saveDevice(p pilot.Participant, raw []byte) error {
 		morning = a.Now()
 	}
 	return a.St.SetDevice(p.ID, sub.Endpoint, raw, consentVersion, a.Now(), morning)
+}
+
+// overnight turns the card for wakeful nights on or off.
+func (a *App) overnight(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.member(r)
+	if !ok {
+		http.Redirect(w, r, "/remind", 303)
+		return
+	}
+	if err := a.St.SetOvernight(p.ID, r.PostFormValue("on") == "1"); err != nil {
+		a.fail(w, err)
+		return
+	}
+	next := "/me"
+	switch r.PostFormValue("from") {
+	case "awake", "on":
+		next = "/" + r.PostFormValue("from")
+	}
+	http.Redirect(w, r, next, 303)
 }

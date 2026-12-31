@@ -525,3 +525,68 @@ if (profile) {
     say(reply.error);
   });
 }
+
+// ---- picked up again in the night ----
+
+let away = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    away = Date.now();
+    return;
+  }
+  const hour = new Date().getHours();
+  const asleep = root.classList.contains("asleep") || document.querySelector(".moon:not(.landing .moon)");
+  const late = asleep ? hour >= 21 || hour < 7 : hour >= 1 && hour < 5 && document.querySelector(".landing");
+  if (away && late && Date.now() - away > 45 * 60 * 1000 && navigator.onLine) location.replace("/awake");
+});
+
+// ---- notes about the night, kept on this phone ----
+
+const NOTE = "note:";
+const jot = document.querySelector(".jot");
+if (jot) {
+  const box = jot.querySelector("textarea");
+  const key = NOTE + jot.dataset.date;
+  try {
+    box.value = localStorage.getItem(key) || "";
+    jot.hidden = false; // only where it can be kept
+  } catch {}
+  box.addEventListener("input", () => {
+    try {
+      if (box.value.trim()) localStorage.setItem(key, box.value);
+      else localStorage.removeItem(key);
+      jot.querySelector("[role=status]").textContent = "Saved.";
+    } catch {
+      jot.querySelector("[role=status]").textContent = "This phone is out of room, so the note wasn't saved.";
+    }
+  });
+}
+const jots = document.querySelector(".jots");
+if (jots) {
+  let keys = [];
+  try { keys = Object.keys(localStorage).filter((k) => k.startsWith(NOTE)).sort().reverse(); } catch {}
+  for (const k of keys) {
+    const li = document.createElement("li");
+    const day = document.createElement("b");
+    day.textContent = new Date(k.slice(NOTE.length) + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    const text = document.createElement("span");
+    text.textContent = localStorage.getItem(k);
+    li.append(day, text);
+    jots.append(li);
+  }
+  const erase = document.querySelector(".clear");
+  document.querySelector(".none").hidden = keys.length > 0;
+  erase.hidden = !keys.length;
+  erase.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!confirm("Erase all your notes? This can't be undone.")) return;
+    for (const k of keys) localStorage.removeItem(k);
+    location.reload();
+  });
+}
+// Deleting everything includes what is only here.
+for (const b of document.querySelectorAll('button[name="action"][value="delete"]')) {
+  b.form.addEventListener("submit", () => {
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith(NOTE)) localStorage.removeItem(k); } catch {}
+  });
+}

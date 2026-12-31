@@ -325,3 +325,10 @@ body:has(.iphone:not([hidden])) main{padding-bottom:6rem}
 .back{margin-top:1.5rem}
 .profile .code{margin-top:1.25rem}
 .clear{margin-bottom:2rem}
+
+/* notes */
+textarea{display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--line);border-radius:.625rem;background:var(--field);color:var(--ink);font:inherit;resize:vertical}
+.jot{margin-bottom:1.5rem}
+.jot[hidden]{display:none}
+.jots span{white-space:pre-wrap;overflow-wrap:anywhere}
+.rest .quiet button{padding:.75rem 1rem;color:#8b7780}

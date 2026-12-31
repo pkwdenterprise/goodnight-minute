@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, participant_id TEXT NOT NULL, night_id TEXT, kind TEXT, status TEXT, error TEXT, at INTEGER
 );
 CREATE TABLE IF NOT EXISTS seen (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS overnight (participant_id TEXT PRIMARY KEY, last_night TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cleared (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (source TEXT, event TEXT, n INTEGER, PRIMARY KEY (source, event));
 CREATE TABLE IF NOT EXISTS limits (key_hash TEXT NOT NULL, at INTEGER NOT NULL);
@@ -614,7 +615,7 @@ func (s *Store) Delete(id string) error {
 		return err
 	}
 	for _, q := range []string{
-		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`, `DELETE FROM seen WHERE participant_id=?`, `DELETE FROM cleared WHERE participant_id=?`,
+		`DELETE FROM tokens WHERE participant_id=?`, `DELETE FROM messages WHERE participant_id=?`, `DELETE FROM seen WHERE participant_id=?`, `DELETE FROM cleared WHERE participant_id=?`, `DELETE FROM overnight WHERE participant_id=?`,
 		`DELETE FROM nights WHERE participant_id=?`, `DELETE FROM participants WHERE id=?`} {
 		if _, err := s.activity.Exec(q, id); err != nil {
 			return err
@@ -808,8 +809,33 @@ func (s *Store) MessagesFor(pid string, max int) ([]Message, error) {
 
 // Unread counts messages since this participant last looked.
 func (s *Store) Unread(pid string) (n int) {
-	s.activity.QueryRow(`SELECT COUNT(*) FROM messages WHERE participant_id=? AND at>COALESCE((SELECT at FROM seen WHERE participant_id=?),0)`, pid, pid).Scan(&n)
+	s.activity.QueryRow(`SELECT COUNT(*) FROM messages WHERE participant_id=? AND kind<>'night' AND at>COALESCE((SELECT at FROM seen WHERE participant_id=?),0)`, pid, pid).Scan(&n)
 	return
+}
+
+// The overnight card is a silent notification left for anyone who wakes. People
+// ask for it; last_night keeps it to one a night.
+func (s *Store) Overnight(pid string) bool {
+	var n int
+	return s.activity.QueryRow(`SELECT COUNT(*) FROM overnight WHERE participant_id=?`, pid).Scan(&n) == nil && n > 0
+}
+
+func (s *Store) SetOvernight(pid string, on bool) error {
+	q := `DELETE FROM overnight WHERE participant_id=?`
+	if on {
+		q = `INSERT INTO overnight VALUES (?,'') ON CONFLICT DO NOTHING`
+	}
+	_, err := s.activity.Exec(q, pid)
+	return err
+}
+
+func (s *Store) ClaimOvernight(pid, date string) (bool, error) {
+	r, err := s.activity.Exec(`UPDATE overnight SET last_night=? WHERE participant_id=? AND last_night<>?`, date, pid, date)
+	if err != nil {
+		return false, err
+	}
+	c, _ := r.RowsAffected()
+	return c == 1, nil
 }
 
 // Clear empties someone's list. The delivery records stay for the results page.

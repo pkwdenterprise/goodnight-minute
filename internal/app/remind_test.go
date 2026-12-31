@@ -372,6 +372,38 @@ func TestEveryNotificationAlerts(t *testing.T) {
 	}
 }
 
+func TestOvernightCard(t *testing.T) {
+	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	do(t, c, r, "/remind", remindForm(subJSON("one")))
+	r.until("2027-01-03 12:30")
+	if len(f.got) != 2 {
+		t.Fatal("nobody asked for a card", len(f.got))
+	}
+	if _, b, _ := do(t, c, r, "/awake", nil); !strings.Contains(b, "Leave this on my lock screen") {
+		t.Fatal("not offered")
+	}
+	do(t, c, r, "/overnight", url.Values{"on": {"1"}, "from": {"awake"}})
+	if _, b, _ := do(t, c, r, "/awake", nil); strings.Contains(b, "Leave this on my lock screen") {
+		t.Fatal("still offered")
+	}
+	r.until("2027-01-04 11:00")
+	eq(t, f.since(2), []string{"01-03 22:00", "01-03 23:00"})
+	if m := f.got[3].m; !m.Silent || !strings.HasSuffix(m.URL, "/awake") || f.got[2].m.Silent {
+		t.Fatalf("%+v", m)
+	}
+	do(t, c, r, "/overnight", url.Values{"on": {"0"}})
+	n := len(f.got)
+	r.until("2027-01-05 02:00")
+	for _, g := range f.got[n:] {
+		if g.m.Silent {
+			t.Fatal("sent after it was turned off")
+		}
+	}
+	if code, _, at := do(t, newClient(), r, "/overnight", url.Values{"on": {"1"}}); code != 200 || !strings.HasSuffix(at, "/remind") {
+		t.Fatal(code, at)
+	}
+}
+
 func TestBell(t *testing.T) {
 	r, f, c := phoneRig(t, "2027-01-02 12:00")
 	do(t, c, r, "/remind", remindForm(subJSON("one")))

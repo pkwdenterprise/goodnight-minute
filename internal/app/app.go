@@ -130,6 +130,13 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 		if len(ns) > 0 {
 			last = &ns[len(ns)-1]
 		}
+		if p.Status == pilot.Active && pilot.CardDue(last, now.In(pilot.Loc(p.TZ))) {
+			if ok, err := a.St.ClaimOvernight(p.ID, last.Date); err != nil {
+				return out, err
+			} else if ok {
+				out = append(out, outgoing{p, *last, "night"})
+			}
+		}
 		act, date := pilot.Decide(a.Pilot, p, last, now)
 		switch act {
 		case pilot.StartRest:
@@ -173,6 +180,14 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 }
 
 func (a *App) deliver(ctx context.Context, o outgoing) {
+	if o.kind == "night" {
+		if a.St.CountDevices(o.p.ID) > 0 { // never by text
+			n := push.Message{URL: a.PublicURL + "/awake", Silent: true, TTL: 4 * time.Hour}
+			n.Title, n.Body = words(o.kind)
+			a.send(ctx, o.p.ID, o.night.ID, o.kind, note{push: n})
+		}
+		return
+	}
 	// Someone may have texted STOP since the plan was made.
 	if p, err := a.St.Participant(o.p.ID); err != nil || p.Status != pilot.Active {
 		a.St.SetNightSend(o.night.ID, "failed")

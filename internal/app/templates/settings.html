@@ -20,6 +20,12 @@
 <button class="button" name="action" value="save">Save changes</button>
 </form>
 {{end}}
+{{if and .Push (eq .P.Status "active")}}<section><h2>If you wake in the night</h2>
+{{if .Overnight}}<p>An hour after your reminder, we leave a silent card on your lock screen. Tap it to start a slow body scan.</p>
+<form method="post" action="/overnight" class="buttons"><button name="on" value="0">Turn it off</button></form>
+{{else}}<p>We can leave a silent card on your lock screen an hour after your reminder. If you wake, tap it to start a slow body scan.</p>
+<form method="post" action="/overnight" class="buttons"><button name="on" value="1">Leave me the card</button></form>{{end}}
+<p class="hint">Using Sleep Focus? Allow Goodnight in it, or the card stays hidden until morning.</p></section>{{end}}
 {{if and .A.Verify .Push}}<section><h2>Your devices</h2><p><a href="/profile">Your profile and other devices</a></p></section>{{end}}
 <section class="leave"><h2>Leave</h2>
 {{if ne .P.Status "stopped"}}<form method="post"><p>Stop all reminders. We keep your settings and past answers until {{day .A.Pilot.PurgeOn}} at the latest, unless you delete them below.</p><button name="action" value="stop">Stop my reminders</button></form>{{end}}

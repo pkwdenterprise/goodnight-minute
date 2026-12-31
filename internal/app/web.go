@@ -86,6 +86,7 @@ type view struct {
 	N          pilot.Night
 	Clip       pilot.Clip
 	Long       pilot.Clip // home page only
+	Overnight  bool       // the overnight card is on
 	Here       bool       // adding this device to an existing profile
 	Offer      bool       // time to mention adding a number
 	Ask        bool       // a question is waiting for this member
@@ -149,11 +150,16 @@ func (a *App) Handler() http.Handler {
 		// pilot.Awake unchanged and drop the credit from awake.html.
 		clip := pilot.Awake
 		clip.Cues = []pilot.Cue{}
-		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: clip})
+		p, ok := a.member(r)
+		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: clip, Ask: ok && p.Status == pilot.Active && !a.St.Overnight(p.ID)})
 	})
 	m.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) {
 		a.St.Count("app", "awake")
 		w.WriteHeader(204)
+	})
+	m.HandleFunc("POST /overnight", a.overnight)
+	m.HandleFunc("GET /notes", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, 200, "notes", view{Title: "Your notes", Light: "day", NoIndex: true})
 	})
 	m.HandleFunc("GET /install", func(w http.ResponseWriter, r *http.Request) {
 		a.render(w, 200, "install", view{Title: "Add to your home screen", Light: "lamp", NoIndex: true})
@@ -823,6 +829,7 @@ func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, c linkCtx) {
 	if v.Note == "Saved." || v.Note == "Resumed." {
 		v.Note += " " + a.firstText(c.p)
 	}
+	v.Overnight = a.St.Overnight(c.p.ID)
 	a.render(w, 200, "settings", v)
 }
 
@@ -853,6 +860,7 @@ func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		if r.PostFormValue("sure") != "1" {
 			v := c.view("Settings", "dim")
 			v.Err = "Check the box to confirm you want everything deleted."
+			v.Overnight = a.St.Overnight(c.p.ID)
 			a.render(w, 422, "settings", v)
 			return
 		}
@@ -867,6 +875,7 @@ func (a *App) settingsSave(w http.ResponseWriter, r *http.Request, c linkCtx) {
 		if perr := readPrefs(r, &next); perr != nil {
 			v := c.view("Settings", "dim")
 			v.P, v.Err = next, perr.Error()
+			v.Overnight = a.St.Overnight(c.p.ID)
 			a.render(w, 422, "settings", v)
 			return
 		}

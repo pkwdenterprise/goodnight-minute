@@ -21,7 +21,13 @@
 <label class="row"><input type="radio" name="concern" value="unwanted"{{if eq .N.Concern "unwanted"}} checked{{end}}><span>I didn't want the reminder</span></label>
 <label class="row"><input type="radio" name="concern" value="scrolling"{{if eq .N.Concern "scrolling"}} checked{{end}}><span>I ended up scrolling more</span></label>
 </details>
+<div class="jot" data-date="{{.N.Date}}" hidden>
+<label for="jot">Notes about last night</label>
+<textarea id="jot" rows="4" maxlength="4000"></textarea>
+<p class="hint">Only on this phone. We never see them. To speak instead, tap the microphone on your keyboard. <span role="status"></span></p>
+</div>
 <button class="button">Save my answer</button>
 </form>
+<p class="small"><a href="/notes">Your notes</a></p>
 <p class="small"><a href="/n/{{.Tok}}/settings">Settings</a></p>
 {{end}}

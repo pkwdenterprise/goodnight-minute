@@ -408,6 +408,17 @@ func SurpriseClip(p Participant, night string, history []Night) Clip {
 	return pool[int(h.Sum32()%uint32(len(pool)))]
 }
 
+// CardDue reports whether to leave the overnight card: an hour after the
+// evening reminder, when most people are done with their phone, and not so late
+// that it could be what wakes them.
+func CardDue(last *Night, now time.Time) bool {
+	if last == nil || last.SentAt.IsZero() || !last.Reached() || last.Date != NightOf(now) {
+		return false
+	}
+	d := now.Sub(last.SentAt)
+	return d >= time.Hour && d < 2*time.Hour
+}
+
 // StartDue reports whether to ask what a week was like before joining. Nobody
 // is asked at signup or at bedtime; after the first week it is too late to
 // remember fairly.

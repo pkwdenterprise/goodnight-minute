@@ -21,6 +21,8 @@ func words(kind string) (title, body string) {
 		return "Your evening minute is here if you'd like it", "If not, we'll stay quiet."
 	case "morning":
 		return "How did last night go?", "One quick question, only if you feel like it."
+	case "night":
+		return "Awake in the night?", "Tap for a slow body scan. You don't have to fall asleep."
 	case "welcome":
 		return "Reminders are on", ""
 	case "test":
@@ -58,7 +60,7 @@ func (a *App) current(m store.Message, now time.Time) (pilot.Night, bool) {
 		return pilot.Night{}, false
 	}
 	n, err := a.St.Night(m.NightID)
-	return n, err == nil && n.ParticipantID == m.ParticipantID && n.Date == pilot.NightOf(now)
+	return n, err == nil && m.Kind != "night" && n.ParticipantID == m.ParticipantID && n.Date == pilot.NightOf(now)
 }
 
 func (a *App) coming(p pilot.Participant, now time.Time) (out []bellItem) {
