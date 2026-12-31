@@ -33,29 +33,34 @@ self.addEventListener("fetch", (e) => {
 
 // The evening reminder. Phones insist that every push shows something.
 self.addEventListener("push", (e) => {
+  if (e.notification) { // a newer iPhone: it shows this one itself
+    e.waitUntil(report(e.notification.tag));
+    return;
+  }
   let n = {};
   try { n = e.data.json().notification || {}; } catch {}
   const tag = n.tag || String(Date.now());
-  e.waitUntil((async () => {
-    await self.registration.showNotification(n.title || "The Goodnight Minute", {
-      body: n.body || "Your minute is here when you want it.",
-      tag, icon: "/static/icon-192.png", badge: "/static/badge.png",
-      data: { url: n.navigate || "/" },
-    });
-    // Clear older ones, and say this one was shown, so a missing one can be traced.
-    await Promise.allSettled([
-      self.registration.getNotifications().then((all) => all.forEach((o) => o.tag !== tag && o.close())),
-      n.tag && fetch("/shown", { method: "POST", body: new URLSearchParams({ id: n.tag }) }),
-    ]);
-    // Any page that is open can update its bell.
-    for (const c of await clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage("bell");
-  })());
+  e.waitUntil(self.registration.showNotification(n.title || "The Goodnight Minute", {
+    body: n.body || "Your minute is here when you want it.",
+    tag, icon: "/static/icon-192.png", badge: "/static/badge.png",
+    data: { url: n.navigate || "/" },
+  }).then(() => report(tag)));
 });
+
+// Say this one was shown, so a missing one can be traced, clear older ones, and
+// let any open page update its bell.
+async function report(tag) {
+  await Promise.allSettled([
+    self.registration.getNotifications().then((all) => all.forEach((o) => o.tag !== tag && o.close())),
+    tag && fetch("/shown", { method: "POST", body: new URLSearchParams({ id: tag }) }),
+  ]);
+  for (const c of await clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage("bell");
+}
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(fetch("/bell/seen", { method: "POST" }).catch(() => {}));
-  const url = new URL(e.notification.data?.url || "/", location.origin);
+  const url = new URL(e.notification.data?.url || e.notification.navigate || "/", location.origin);
   if (url.origin !== location.origin) return;
   e.waitUntil(clients.matchAll({ type: "window" }).then(async (open) => {
     for (const c of open) {

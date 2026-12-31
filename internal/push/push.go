@@ -120,9 +120,10 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) error {
 	if err := sub.Check(); err != nil {
 		return err
 	}
-	// Newer iPhones show this format by themselves; the service worker reads the
-	// same fields everywhere else.
-	body, err := json.Marshal(map[string]any{"web_push": 8030, "notification": map[string]any{
+	// Newer iPhones show this format by themselves, and "mutable" makes them wake
+	// the service worker too, so it can report back. Everywhere else the service
+	// worker reads the same fields and shows it.
+	body, err := json.Marshal(map[string]any{"web_push": 8030, "mutable": true, "notification": map[string]any{
 		"title": m.Title, "body": m.Body, "navigate": m.URL, "tag": m.ID, "lang": "en-US"}})
 	if err != nil {
 		return err
