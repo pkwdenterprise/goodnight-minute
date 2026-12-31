@@ -250,8 +250,35 @@ func (a *App) Handler() http.Handler {
 	return a.wrap(http.NewCrossOriginProtection().Handler(m))
 }
 
+// Host is the site's address without https://, for people to read.
+func (a *App) Host() string {
+	_, h, _ := strings.Cut(a.PublicURL, "://")
+	return h
+}
+
+// elsewhere returns where a page now lives, for someone at the old address. Only
+// pages move: the scheduler doesn't follow redirects, and phones that signed up
+// there must still be able to report back.
+func (a *App) elsewhere(r *http.Request) string {
+	if !a.Moved || r.Method != "GET" || !strings.HasSuffix(r.Host, ".vercel.app") {
+		return ""
+	}
+	p := r.URL.Path
+	for _, stay := range []string{"/cron/", "/static/", "/audio/", "/sw.js", "/healthz", "/bell/count"} {
+		if strings.HasPrefix(p, stay) {
+			return ""
+		}
+	}
+	return a.PublicURL + r.URL.RequestURI()
+}
+
 func (a *App) wrap(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if to := a.elsewhere(r); to != "" {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, to, http.StatusTemporaryRedirect)
+			return
+		}
 		hd := w.Header()
 		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		hd.Set("X-Content-Type-Options", "nosniff")

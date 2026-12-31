@@ -491,3 +491,35 @@ func TestTrafficCountsDevices(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestOldAddressSendsPeopleOn(t *testing.T) {
+	r, _, _ := phoneRig(t, "2027-01-02 12:00")
+	r.a.PublicURL = "https://goodnight.example.com"
+	try := func(host, method, path string) (int, string) {
+		q := httptest.NewRequest(method, path, nil)
+		q.Host = host
+		w := httptest.NewRecorder()
+		r.a.Handler().ServeHTTP(w, q)
+		return w.Code, w.Header().Get("Location")
+	}
+	if code, _ := try("x.vercel.app", "GET", "/"); code != 200 {
+		t.Fatal("redirected before the new address was ready", code)
+	}
+	r.a.Moved = true
+	if code, to := try("x.vercel.app", "GET", "/remind?src=reddit"); code != 307 || to != "https://goodnight.example.com/remind?src=reddit" {
+		t.Fatal(code, to)
+	}
+	if code, _ := try("goodnight.example.com", "GET", "/"); code != 200 {
+		t.Fatal("new address must not redirect", code)
+	}
+	for _, p := range []string{"/cron/tick", "/sw.js", "/healthz", "/static/style.css"} {
+		if code, to := try("x.vercel.app", "GET", p); code == 307 {
+			t.Fatal(p, to)
+		}
+	}
+	if code, _ := try("x.vercel.app", "GET", "//evil.example/"); code == 307 {
+		if _, to := try("x.vercel.app", "GET", "//evil.example/"); !strings.HasPrefix(to, "https://goodnight.example.com/") {
+			t.Fatal(to)
+		}
+	}
+}

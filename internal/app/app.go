@@ -18,7 +18,10 @@ import (
 )
 
 type Options struct {
-	Pilot     pilot.Config
+	Pilot pilot.Config
+	// Moved sends visitors from the old *.vercel.app address to PublicURL. It is
+	// set only when PUBLIC_URL is, so a domain that isn't ready is never used.
+	Moved     bool
 	PublicURL string // https://goodnight.example, no trailing slash
 	Operator  string
 	Support   string // email
