@@ -4,7 +4,12 @@
 window.sleepUntil = () => {
   try { return Number(localStorage.getItem("asleep-until")) || 0; } catch { return 0; }
 };
-// Someone who opens the app in the small hours is awake and shouldn't be. Take
+window.wokeEarly = () => {
+  const left = sleepUntil() - Date.now();
+  return left > 0 && left < 7.25 * 3600e3;
+};
+// Someone who said goodnight less than 8 hours ago, or opens the app in the small
+// hours, probably wants more sleep. The first 45 minutes are still bedtime. Take
 // them to the page for that, unless they asked for the lamp or are offline.
 (() => {
   if (location.pathname !== "/") return;
@@ -12,8 +17,7 @@ window.sleepUntil = () => {
     try { localStorage.removeItem("asleep-until"); } catch {}
     return;
   }
-  const hour = new Date().getHours(), left = sleepUntil() - Date.now();
-  const woke = left > 0 && left < 7.25 * 3600e3 && (hour >= 21 || hour < 7); // asleep for 45 minutes or more
-  if (navigator.onLine && (woke || (hour >= 1 && hour < 5))) location.replace("/awake");
+  const hour = new Date().getHours();
+  if (navigator.onLine && (wokeEarly() || (sleepUntil() <= Date.now() && hour >= 1 && hour < 5))) location.replace("/awake");
 })();
-if (sleepUntil() > Date.now()) document.documentElement.classList.add("asleep");
+if (location.pathname === "/" && sleepUntil() > Date.now()) document.documentElement.classList.add("asleep");

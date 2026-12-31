@@ -38,7 +38,7 @@ function wake() {
   if (theme) theme.content = daylight;
 }
 
-if (document.querySelector(".sleeping")) {
+if (document.querySelector(".again")) {
   if (sleepUntil() > Date.now()) sleep(sleepUntil());
   // Timers stop while a phone is locked, so look again when it's picked up.
   document.addEventListener("visibilitychange", () => {
@@ -528,6 +528,11 @@ if (profile) {
 
 // ---- picked up again in the night ----
 
+// The goodnight page counts as going to sleep too, once a night.
+if (document.querySelector(".sleeping.awake, .end") && sleepUntil() < Date.now()) {
+  try { localStorage.setItem("asleep-until", Date.now() + 8 * 60 * 60 * 1000); } catch {}
+}
+
 let away = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
@@ -535,9 +540,9 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   const hour = new Date().getHours();
-  const asleep = root.classList.contains("asleep") || document.querySelector(".moon:not(.landing .moon)");
-  const late = asleep ? hour >= 21 || hour < 7 : hour >= 1 && hour < 5 && document.querySelector(".landing");
-  if (away && late && Date.now() - away > 45 * 60 * 1000 && navigator.onLine) location.replace("/awake");
+  const resting = document.querySelector(".landing, .sleeping, .end");
+  const late = wokeEarly() || (sleepUntil() <= Date.now() && hour >= 1 && hour < 5);
+  if (away && resting && late && Date.now() - away > 45 * 60 * 1000 && navigator.onLine) location.replace("/awake");
 });
 
 // ---- notes about the night, kept on this phone ----

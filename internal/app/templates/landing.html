@@ -1,5 +1,4 @@
 {{define "main"}}
-<script src="/static/sleep.js?v={{.A.Version}}"></script>
 <div class="landing">
 {{if .Member}}<a class="bell" href="/bell" aria-label="Notifications{{if .Unread}}, {{.Unread}} new{{end}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10ZM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="badge"{{if not .Unread}} hidden{{end}}>{{.Unread}}</span></a>{{end}}
 <p class="name">The Goodnight Minute</p>
