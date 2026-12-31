@@ -318,6 +318,14 @@ if (setup || install) {
     for (const el of document.querySelectorAll(".done")) el.hidden = false;
   };
   if (install && (apple || droid) && !installed) install.hidden = false;
+  // Someone who has finished a minute knows what it's for, so ask nearer the lamp.
+  const kept = document.querySelector(".kept");
+  let finished = false;
+  try { finished = !!localStorage.getItem("asleep-until"); } catch {}
+  if (kept && finished) {
+    kept.hidden = false;
+    document.querySelector(".more").after(install);
+  }
   if (setup && droid) {
     setup.hidden = false;
     setup.dataset.kind = droidKind;

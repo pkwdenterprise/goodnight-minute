@@ -88,7 +88,8 @@
 
 {{define "iphone"}}
 <div class="iphone" hidden>
-<div class="only-app"><p class="lede">You're inside another app's browser. Copy the link, open <b>Safari</b>, and paste it in the address bar.</p>
+<div class="only-app"><p class="lede">You're inside another app's browser, which can't install anything. Tap {{template "i-more"}} and choose <b>Open in Safari</b> or <b>Open in browser</b>.</p>
+<p>Don't see that? Copy the link and paste it into Safari.</p>
 <button type="button" class="button" data-copy="https://{{.A.Host}}/app">Copy the link</button>
 <p class="hint">Or type <b>{{.A.Host}}/app</b> in Safari.</p></div>
 <div class="demo" aria-hidden="true">

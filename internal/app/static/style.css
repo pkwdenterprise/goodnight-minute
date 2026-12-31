@@ -248,6 +248,7 @@ th{color:var(--soft);font-weight:400}
 .android .by-hand{margin-top:1.5rem}
 [data-install][hidden]{display:none}
 .tile{display:flex;gap:1rem;align-items:center;margin-bottom:1.75rem}
+.qr{display:block;border-radius:.875rem;margin:0 0 1.5rem}
 .tile img{flex:none}
 .tile h1{font-size:1.625rem}
 .tile p{margin:.25rem 0 0;color:var(--soft)}
