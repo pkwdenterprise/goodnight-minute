@@ -372,36 +372,50 @@ func TestEveryNotificationAlerts(t *testing.T) {
 	}
 }
 
-func TestOvernightCard(t *testing.T) {
+func TestNightCard(t *testing.T) {
 	r, f, c := phoneRig(t, "2027-01-02 12:00")
+	r.a.NightCard = true
 	do(t, c, r, "/remind", remindForm(subJSON("one")))
-	r.until("2027-01-03 12:30")
-	if len(f.got) != 2 {
-		t.Fatal("nobody asked for a card", len(f.got))
-	}
-	if _, b, _ := do(t, c, r, "/awake", nil); !strings.Contains(b, "Leave this on my lock screen") {
-		t.Fatal("not offered")
-	}
-	do(t, c, r, "/overnight", url.Values{"on": {"1"}, "from": {"awake"}})
-	if _, b, _ := do(t, c, r, "/awake", nil); strings.Contains(b, "Leave this on my lock screen") {
-		t.Fatal("still offered")
-	}
-	r.until("2027-01-04 11:00")
-	eq(t, f.since(2), []string{"01-03 22:00", "01-03 23:00"})
-	if m := f.got[3].m; !m.Silent || !strings.HasSuffix(m.URL, "/awake") || f.got[2].m.Silent {
+	r.until("2027-01-03 03:00")
+	eq(t, f.since(1), []string{"01-02 22:00", "01-02 23:00"})
+	if m := f.got[2].m; !m.Silent || !strings.HasSuffix(m.URL, "/night") || f.got[1].m.Silent {
 		t.Fatalf("%+v", m)
 	}
-	do(t, c, r, "/overnight", url.Values{"on": {"0"}})
-	n := len(f.got)
-	r.until("2027-01-05 02:00")
-	for _, g := range f.got[n:] {
-		if g.m.Silent {
-			t.Fatal("sent after it was turned off")
+	lands := func(at, want string) {
+		t.Helper()
+		r.until(at)
+		if code, b, _ := do(t, c, r, "/night", nil); code != 200 || !strings.Contains(b, want) {
+			t.Fatal(at, code, b)
 		}
 	}
-	if code, _, at := do(t, newClient(), r, "/overnight", url.Values{"on": {"1"}}); code != 200 || !strings.HasSuffix(at, "/remind") {
-		t.Fatal(code, at)
+	lands("2027-01-03 03:00", "Slow body scan")
+	lands("2027-01-03 05:30", "Slow body scan") // less than 8 hours
+	if _, b, _ := do(t, c, r, "/awake", nil); !strings.Contains(b, "/night?up=1") {
+		t.Fatal("no way to say I'm up")
 	}
+	if _, b, _ := do(t, c, r, "/night?up=1", nil); !strings.Contains(b, "How did last night go?") {
+		t.Fatal(b)
+	}
+	lands("2027-01-03 06:15", "How did last night go?")
+	if _, b, _ := do(t, c, r, "/bell/"+f.got[2].m.ID, nil); !strings.Contains(b, "How did last night go?") {
+		t.Fatal("from the list", b)
+	}
+	if _, b, _ := do(t, newClient(), r, "/night", nil); !strings.Contains(b, "Slow body scan") {
+		t.Fatal("someone unknown")
+	}
+
+	do(t, c, r, "/overnight", url.Values{"on": {"0"}})
+	n := len(f.got)
+	r.until("2027-01-04 02:00")
+	eq(t, f.since(n), []string{"01-03 22:00"})
+	if _, b, _ := do(t, c, r, "/awake", nil); !strings.Contains(b, "Leave this on my lock screen") {
+		t.Fatal("not offered again")
+	}
+	do(t, c, r, "/awake", url.Values{}) // listening counts as using it
+	do(t, c, r, "/overnight", url.Values{"on": {"1"}, "from": {"awake"}})
+	n = len(f.got)
+	r.until("2027-01-05 02:00")
+	eq(t, f.since(n), []string{"01-04 22:00", "01-04 23:00"})
 }
 
 func TestBell(t *testing.T) {

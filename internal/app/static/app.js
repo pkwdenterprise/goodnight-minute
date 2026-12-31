@@ -402,54 +402,60 @@ if (nights) {
 
 const rest = document.querySelector(".rest");
 if (rest) {
-  const moon = rest.querySelector("button");
+  const face = rest.querySelector(".face");
   const cue = rest.querySelector(".cue");
   const note = rest.querySelector(".note");
-  const cues = JSON.parse(rest.dataset.cues);
-  let audio, lock, shown;
+  const choices = [...rest.querySelectorAll(".quiets button")];
+  let audio, lock;
   const still = () => {
+    audio?.pause();
     rest.classList.remove("playing");
     cue.classList.remove("on");
-    shown = undefined;
-    moon.setAttribute("aria-label", "Start the body scan");
+    cue.textContent = "";
+    face.setAttribute("aria-label", "Start the slow body scan");
     lock?.release().catch(() => {});
     lock = null;
   };
-  moon.addEventListener("click", async () => {
+  const start = async (choice) => {
     note.textContent = "";
-    if (rest.classList.contains("playing")) {
-      audio.pause();
-      still();
-      return;
-    }
-    if (!audio) {
-      audio = new Audio(rest.dataset.src);
-      audio.addEventListener("timeupdate", () => {
-        const now = cues.findLast((c) => c.At <= audio.currentTime);
-        if (!now || now === shown || !rest.classList.contains("playing")) return;
+    still();
+    const cues = JSON.parse(choice.dataset.cues);
+    // Picking the same one again carries on from where it stopped.
+    const mine = choice.audio && !choice.audio.ended && !choice.audio.error ? choice.audio : new Audio(choice.dataset.src);
+    if (mine !== choice.audio) {
+      let shown;
+      mine.addEventListener("timeupdate", () => {
+        const now = cues.findLast((c) => c.At <= mine.currentTime);
+        if (!now || now === shown || audio !== mine || !rest.classList.contains("playing")) return;
         shown = now;
         cue.classList.remove("on");
-        setTimeout(() => { cue.textContent = now.Text; cue.classList.add("on"); }, 700);
+        setTimeout(() => { if (audio === mine) { cue.textContent = now.Text; cue.classList.add("on"); } }, 700);
       });
       // No click at the end, and the screen may switch itself off.
-      audio.addEventListener("ended", () => { still(); rest.classList.add("over"); });
+      mine.addEventListener("ended", () => { still(); rest.classList.add("over"); });
     }
+    audio = choice.audio = mine;
     rest.classList.remove("over");
     rest.classList.add("playing");
-    moon.setAttribute("aria-label", "Stop");
+    face.setAttribute("aria-label", "Stop");
+    face.focus({ preventScroll: true });
+    scrollTo(0, 0);
     try {
-      await audio.play();
+      await mine.play();
     } catch {
+      if (audio !== mine || !rest.classList.contains("playing")) return; // stopped before it began
       still();
-      note.textContent = "The sound didn't load. Check your connection and tap the moon again.";
-      audio = null;
+      choice.audio = null;
+      note.textContent = "The sound didn't load. Check your connection and try again.";
       return;
     }
     tell("/awake", {});
     const held = await navigator.wakeLock?.request("screen").catch(() => null);
     if (rest.classList.contains("playing")) lock = held;
     else held?.release().catch(() => {});
-  });
+  };
+  face.addEventListener("click", () => rest.classList.contains("playing") ? still() : start(choices[0]));
+  for (const c of choices) c.addEventListener("click", () => start(c));
 }
 
 // ---- the bell ----

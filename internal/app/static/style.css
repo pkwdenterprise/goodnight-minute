@@ -127,7 +127,7 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 /* ten minutes for the middle of the night: black from the start */
 .rest{min-height:calc(100svh - 4.5rem);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .rest h1{font-size:1.625rem;font-weight:400;margin-bottom:1rem}
-.rest button{border:0;background:none;padding:2.5rem 3rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rest .face{border:0;background:none;padding:1.5rem 3rem;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rest .zzz span{visibility:hidden}
 .rest.over .zzz span{visibility:visible}
 .rest .around{transition:opacity 1.5s}
@@ -332,3 +332,8 @@ textarea{display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--li
 .jot[hidden]{display:none}
 .jots span{white-space:pre-wrap;overflow-wrap:anywhere}
 .rest .quiet button{padding:.75rem 1rem;color:#8b7780}
+.quiets{list-style:none;padding:0;margin:0 0 1.5rem;width:100%;max-width:22rem}
+.quiets button{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;width:100%;padding:.9375rem .25rem;border:0;border-top:1px solid #2c2126;background:none;color:#b39ca6;font:inherit;text-align:left;cursor:pointer}
+.quiets li:last-child button{border-bottom:1px solid #2c2126}
+.quiets b{font-weight:400}
+.quiets span{color:#8b7780;font-size:.9375rem;white-space:nowrap}

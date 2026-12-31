@@ -186,6 +186,7 @@ func run() error {
 	// says so on the results page, so the site never goes down over it.
 	// An API key is the better login, since it can be revoked on its own. The
 	// account SID and auth token work too.
+	a.NightCard = true
 	login := []string{"TWILIO_API_KEY", "TWILIO_API_SECRET"}
 	if len(unset(login)) == 2 && env("TWILIO_AUTH_TOKEN", "") != "" {
 		login = []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"}

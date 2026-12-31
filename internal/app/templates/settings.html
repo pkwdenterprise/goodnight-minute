@@ -21,9 +21,9 @@
 </form>
 {{end}}
 {{if and .Push (eq .P.Status "active")}}<section><h2>If you wake in the night</h2>
-{{if .Overnight}}<p>An hour after your reminder, we leave a silent card on your lock screen. Tap it to start a slow body scan.</p>
+{{if .Overnight}}<p>An hour after your reminder, we leave a silent card on your lock screen. Tap it in the night for something quiet, or in the morning to note how you slept.</p>
 <form method="post" action="/overnight" class="buttons"><button name="on" value="0">Turn it off</button></form>
-{{else}}<p>We can leave a silent card on your lock screen an hour after your reminder. If you wake, tap it to start a slow body scan.</p>
+{{else}}<p>We can leave a silent card on your lock screen an hour after your reminder. Tap it in the night for something quiet, or in the morning to note how you slept.</p>
 <form method="post" action="/overnight" class="buttons"><button name="on" value="1">Leave me the card</button></form>{{end}}
 <p class="hint">Using Sleep Focus? Allow Goodnight in it, or the card stays hidden until morning.</p></section>{{end}}
 {{if and .A.Verify .Push}}<section><h2>Your devices</h2><p><a href="/profile">Your profile and other devices</a></p></section>{{end}}

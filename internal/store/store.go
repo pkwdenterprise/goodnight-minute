@@ -813,24 +813,29 @@ func (s *Store) Unread(pid string) (n int) {
 	return
 }
 
-// The overnight card is a silent notification left for anyone who wakes. People
-// ask for it; last_night keeps it to one a night.
+// The overnight card is a silent notification that comes with reminders. A row
+// here holds the last night it was sent, or 'off' for people who turned it off.
 func (s *Store) Overnight(pid string) bool {
-	var n int
-	return s.activity.QueryRow(`SELECT COUNT(*) FROM overnight WHERE participant_id=?`, pid).Scan(&n) == nil && n > 0
+	var v string
+	s.activity.QueryRow(`SELECT last_night FROM overnight WHERE participant_id=?`, pid).Scan(&v)
+	return v != "off"
 }
 
 func (s *Store) SetOvernight(pid string, on bool) error {
-	q := `DELETE FROM overnight WHERE participant_id=?`
+	v := "off"
 	if on {
-		q = `INSERT INTO overnight VALUES (?,'') ON CONFLICT DO NOTHING`
+		if s.Overnight(pid) {
+			return nil
+		}
+		v = ""
 	}
-	_, err := s.activity.Exec(q, pid)
+	_, err := s.activity.Exec(`INSERT INTO overnight VALUES (?,?) ON CONFLICT(participant_id) DO UPDATE SET last_night=excluded.last_night`, pid, v)
 	return err
 }
 
 func (s *Store) ClaimOvernight(pid, date string) (bool, error) {
-	r, err := s.activity.Exec(`UPDATE overnight SET last_night=? WHERE participant_id=? AND last_night<>?`, date, pid, date)
+	r, err := s.activity.Exec(`INSERT INTO overnight VALUES (?,?) ON CONFLICT(participant_id) DO UPDATE SET last_night=excluded.last_night
+WHERE overnight.last_night<>excluded.last_night AND overnight.last_night<>'off'`, pid, date)
 	if err != nil {
 		return false, err
 	}

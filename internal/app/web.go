@@ -143,18 +143,20 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /{$}", a.landing)
 	m.HandleFunc("GET /join", a.joinForm)
 	m.HandleFunc("POST /join", a.join)
-	m.HandleFunc("GET /awake", func(w http.ResponseWriter, r *http.Request) {
-		// Borrowed for the pilot: UC San Diego's recording, credited on the
-		// page, non-commercial use only. Our lines don't match it, so none
-		// are shown. Before charging anyone, replace audio/awake.mp3, pass
-		// pilot.Awake unchanged and drop the credit from awake.html.
-		clip := pilot.Awake
-		clip.Cues = []pilot.Cue{}
-		p, ok := a.member(r)
-		a.render(w, 200, "awake", view{Title: "Can't sleep?", Light: "dark", Clip: clip, Ask: ok && p.Status == pilot.Active && !a.St.Overnight(p.ID)})
-	})
+	m.HandleFunc("GET /awake", a.awake)
+	m.HandleFunc("GET /night", a.night)
 	m.HandleFunc("POST /awake", func(w http.ResponseWriter, r *http.Request) {
 		a.St.Count("app", "awake")
+		if p, ok := a.member(r); ok {
+			// Someone who listens in the night isn't ignoring us.
+			ns, _ := a.St.Nights(p.ID)
+			if len(ns) > 0 && ns[len(ns)-1].Date == pilot.NightOf(a.Now().In(pilot.Loc(p.TZ))) {
+				a.St.SetSeen(p.ID, a.Now())
+				if err := a.engage(p.ID, ns[len(ns)-1].ID, func(*pilot.Night, *pilot.Participant) {}); err != nil {
+					slog.Error("awake", "err", err)
+				}
+			}
+		}
 		w.WriteHeader(204)
 	})
 	m.HandleFunc("POST /overnight", a.overnight)

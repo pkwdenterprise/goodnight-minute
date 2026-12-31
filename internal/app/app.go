@@ -38,6 +38,8 @@ type App struct {
 	St   *store.Store
 	SMS  sms.Sender // nil until texting is set up
 	Push Pusher     // notifications
+	// NightCard leaves a silent notification an hour after the evening one.
+	NightCard bool
 	// Verify confirms phone numbers at signup. Without it nobody is asked for one.
 	Verify    sms.Verifier
 	VerifyOff string // why it is off, for the results page
@@ -130,7 +132,7 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 		if len(ns) > 0 {
 			last = &ns[len(ns)-1]
 		}
-		if p.Status == pilot.Active && pilot.CardDue(last, now.In(pilot.Loc(p.TZ))) {
+		if a.NightCard && p.Status == pilot.Active && pilot.CardDue(last, now.In(pilot.Loc(p.TZ))) {
 			if ok, err := a.St.ClaimOvernight(p.ID, last.Date); err != nil {
 				return out, err
 			} else if ok {
@@ -182,7 +184,7 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 func (a *App) deliver(ctx context.Context, o outgoing) {
 	if o.kind == "night" {
 		if a.St.CountDevices(o.p.ID) > 0 { // never by text
-			n := push.Message{URL: a.PublicURL + "/awake", Silent: true, TTL: 4 * time.Hour}
+			n := push.Message{URL: a.PublicURL + "/night", Silent: true, TTL: 4 * time.Hour}
 			n.Title, n.Body = words(o.kind)
 			a.send(ctx, o.p.ID, o.night.ID, o.kind, note{push: n})
 		}
