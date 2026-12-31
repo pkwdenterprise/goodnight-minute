@@ -42,7 +42,7 @@ self.addEventListener("push", (e) => {
   const tag = n.tag || String(Date.now());
   e.waitUntil(self.registration.showNotification(n.title || "The Goodnight Minute", {
     body: n.body || "Your minute is here when you want it.",
-    tag, icon: "/static/icon-192.png", badge: "/static/badge.png",
+    tag, icon: "/static/icon-192.png?v=2", badge: "/static/badge.png?v=2",
     silent: !!n.silent, data: { url: n.navigate || "/" },
   }).then(() => report(tag)));
 });
