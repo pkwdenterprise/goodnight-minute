@@ -304,3 +304,25 @@ func TestTwilioCheck(t *testing.T) {
 	v.Password = tok + " x"
 	check("Account: refused. HTTP 401, code 20003", "auth token has the wrong shape")
 }
+
+func TestFakeSignupsDontTakePlaces(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	g := &gonePush{map[string]bool{"https://web.push.apple.com/fake": true}}
+	r.a.Push = g
+	if code, b, _ := do(t, c, r, "/remind", remindForm(subJSON("fake"))); code != 422 || !strings.Contains(b, "test notification") {
+		t.Fatal(code, b)
+	}
+	if ps, _ := r.a.St.Participants(); len(ps) != 0 {
+		t.Fatal("a rejected address took a place")
+	}
+	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, "Remind me each evening") {
+		t.Fatal("still treated as signed up")
+	}
+	// Someone real, whose phone has a bad moment later, keeps their history.
+	do(t, c, r, "/remind", remindForm(subJSON("real")))
+	g.dead["https://web.push.apple.com/real"] = true
+	do(t, c, r, "/remind", remindForm(subJSON("real")))
+	if ps, _ := r.a.St.Participants(); len(ps) != 1 {
+		t.Fatal("lost a returning person", len(ps))
+	}
+}

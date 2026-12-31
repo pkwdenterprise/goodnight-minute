@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -129,7 +130,7 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	case subErr != nil:
 		answer(w, 422, "error", "This browser didn't give us a way to reach you. Try again, or open the site in Chrome or Safari.")
 		return
-	case !a.St.Allow("ip:"+a.clientIP(r), 10, time.Hour, now) || !a.St.Allow("all", 200, 24*time.Hour, now):
+	case !a.St.Allow("ip:"+a.clientIP(r), 20, time.Hour, now) || !a.St.Allow("all", 1000, 24*time.Hour, now):
 		answer(w, 429, "error", "Too many tries from here right now. Try again in an hour.")
 		return
 	}
@@ -167,6 +168,16 @@ func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	// Proof that it works, while they are still looking.
 	status := a.send(r.Context(), p.ID, "", "welcome", note{only: [][]byte{raw}, push: push.Message{Title: "Reminders are on",
 		Body: a.firstText(p), URL: a.PublicURL + "/"}})
+	if status == "failed" && !back {
+		// Apple or Google turned the address away, so nobody can be reached
+		// there. A made-up one must not take up a place.
+		if err := a.St.Delete(p.ID); err != nil {
+			slog.Error("undo signup", "err", err)
+		}
+		http.SetCookie(w, a.cookie("", -1))
+		answer(w, 422, "error", "Your phone didn't accept our test notification. Check that notifications are allowed for this app, then try again.")
+		return
+	}
 	next := "/on"
 	if status != "sent" {
 		next = "/on?check=1"
