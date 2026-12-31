@@ -24,7 +24,8 @@ function did(step) {
     log[step] = day;
     if (!log.src) log.src = new URLSearchParams(location.search).get("src") || "direct";
     localStorage.setItem("did", JSON.stringify(log));
-    tell("/did", { step, src: log.src, first: first ? "1" : "" });
+    tell("/did", { step, src: log.src, first: first ? "1" : "", auto: navigator.webdriver ? "1" : "" });
+    if (["start", "night", "join"].includes(step)) did("try");
   } catch {} // no storage, so it can't be counted fairly
 }
 if (document.querySelector("[data-mine]")) {
@@ -652,6 +653,7 @@ if (intro) {
   const close = () => {
     if (!page.inert) return;
     try { localStorage.setItem("met", "1"); } catch {}
+    did("look");
     root.classList.remove("first");
     page.inert = false;
     scrollTo(0, 0);

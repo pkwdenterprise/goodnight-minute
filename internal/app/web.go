@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -446,14 +447,37 @@ func ritual(r *http.Request) string {
 }
 
 func (a *App) clientIP(r *http.Request) string {
+	if a.OnVercel {
+		// Vercel sets this itself and drops what a visitor sends. A hop inside
+		// Vercel is added to X-Forwarded-For, so its last entry is the same for all.
+		first, _, _ := strings.Cut(r.Header.Get("X-Vercel-Forwarded-For"), ",")
+		if h := network(first); h != "" {
+			return h
+		}
+	}
 	if a.TrustProx {
 		// The last entry is the one our own proxy added.
-		if x := strings.Split(r.Header.Get("X-Forwarded-For"), ","); x[len(x)-1] != "" {
-			return strings.TrimSpace(x[len(x)-1])
+		x := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if h := network(x[len(x)-1]); h != "" {
+			return h
 		}
 	}
 	h, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return h
+}
+
+// network is the address limits are kept for. One home or phone has a whole /64
+// of IPv6 addresses to pick from, so those count as one.
+func network(s string) string {
+	ip, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return ""
+	}
+	if ip = ip.Unmap(); ip.Is6() {
+		p, _ := ip.WithZone("").Prefix(64)
+		return p.String()
+	}
+	return ip.String()
 }
 
 func (a *App) join(w http.ResponseWriter, r *http.Request) {

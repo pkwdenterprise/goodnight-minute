@@ -523,3 +523,52 @@ func TestOldAddressSendsPeopleOn(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomaticVisitsAreKeptApart(t *testing.T) {
+	r, _, _ := phoneRig(t, "2027-01-02 12:00")
+	h := r.a.Handler()
+	did := func(ua, step, auto string) {
+		q := httptest.NewRequest("POST", "/did", strings.NewReader(url.Values{"step": {step}, "first": {"1"}, "auto": {auto}}.Encode()))
+		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		q.Header.Set("User-Agent", ua)
+		h.ServeHTTP(httptest.NewRecorder(), q)
+	}
+	phone := "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1"
+	did(phone, "visit", "")
+	did("Mozilla/5.0 (Linux; Android 14; CUBOT P80) Chrome/130.0 Mobile Safari/537.36", "visit", "")
+	did(phone, "visit", "")
+	did(phone, "try", "")
+	did(phone, "visit", "1")
+	did("Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/130.0", "visit", "")
+	did("Mozilla/5.0 (compatible; Googlebot/2.1)", "visit", "")
+	rep, err := r.a.Report()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := rep.Everyone; e.N["visit"] != 3 || e.Left() != 2 || e.New != 3 || len(rep.From) != 1 {
+		t.Fatal(e, rep.From)
+	}
+}
+
+func TestLimitsAreKeptPerVisitor(t *testing.T) {
+	a := &App{Options: Options{TrustProx: true, OnVercel: true}}
+	from := func(client string) string {
+		q := httptest.NewRequest("POST", "/did", nil)
+		q.Header.Set("X-Vercel-Forwarded-For", client)
+		q.Header.Set("X-Forwarded-For", client+", 10.0.0.1")
+		return a.clientIP(q)
+	}
+	if from("203.0.113.5") == from("203.0.113.6") {
+		t.Fatal("two visitors share a limit")
+	}
+	if from("2001:db8:1:2::1") != from("2001:db8:1:2:ffff::9") || from("2001:db8:1:2::1") == from("2001:db8:1:3::1") {
+		t.Fatal("an IPv6 network should share one limit")
+	}
+	a.OnVercel = false
+	q := httptest.NewRequest("POST", "/did", nil)
+	q.Header.Set("X-Vercel-Forwarded-For", "1.1.1.1") // made up by the visitor
+	q.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.7")
+	if ip := a.clientIP(q); ip != "203.0.113.7" {
+		t.Fatal(ip)
+	}
+}

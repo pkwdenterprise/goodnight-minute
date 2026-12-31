@@ -90,7 +90,7 @@ func run() error {
 	// so there the schedule in vercel.json does the ticking and Postgres the storing.
 	vercel := env("VERCEL", "") != ""
 	if vercel {
-		o.TrustProx, o.Hosts = true, "Vercel and Neon"
+		o.TrustProx, o.OnVercel, o.Hosts = true, true, "Vercel and Neon"
 		if h := env("VERCEL_PROJECT_PRODUCTION_URL", ""); h != "" && o.PublicURL == "" {
 			o.PublicURL = "https://" + h
 		}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"regexp"
 	"sort"
 	"time"
 
@@ -13,7 +14,16 @@ import (
 // numbers are devices, not page views, and nothing here can follow a person.
 
 // steps are what a visitor can do, in the order they usually do it.
-var steps = []string{"visit", "start", "finish", "night", "remind", "join", "app"}
+// Look is getting past the introduction. Try is the first of playing a minute,
+// playing something at night, or turning on reminders.
+var steps = []string{"visit", "look", "try", "start", "finish", "night", "remind", "join", "app"}
+
+// automatic is the source for visits by programs: Vercel photographs the site
+// after each update, and search engines and scanners look in.
+const automatic = "automatic"
+
+// A Cubot is a phone, so "ubot" isn't a robot.
+var robot = regexp.MustCompile(`(?i)[^u]bot\b|crawl|spider|headless|screenshot|vercel|lighthouse|preview|curl|python|monitor`)
 
 type trafficRow struct {
 	Name string
@@ -36,6 +46,10 @@ func (a *App) did(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := source(r.PostFormValue("src"))
+	if r.PostFormValue("auto") != "" || r.UserAgent() == "" || robot.MatchString(r.UserAgent()) {
+		a.St.CountStep(trafficDay(a.Now()), automatic, event, false)
+		return
+	}
 	seen := map[string]bool{}
 	all, _ := a.St.Steps()
 	for _, x := range all {
@@ -46,6 +60,9 @@ func (a *App) did(w http.ResponseWriter, r *http.Request) {
 	}
 	a.St.CountStep(trafficDay(a.Now()), src, event, r.PostFormValue("first") == "1")
 }
+
+// Left is how many devices came and never tried anything.
+func (t trafficRow) Left() int { return max(0, t.N["visit"]-t.N["try"]) }
 
 // traffic sums the counts by day, and by where people first came from.
 func (a *App) traffic() (days, sources []trafficRow, total trafficRow, err error) {
@@ -62,6 +79,12 @@ func (a *App) traffic() (days, sources []trafficRow, total trafficRow, err error
 		return m[k]
 	}
 	for _, x := range all {
+		if x.Source == automatic {
+			if x.Event == "visit" {
+				total.New += x.N // not people, so shown apart
+			}
+			continue
+		}
 		d := get(byDay, x.Day)
 		d.N[x.Event] += x.N
 		if x.Event == "visit" {

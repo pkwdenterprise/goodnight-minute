@@ -34,6 +34,7 @@ type Options struct {
 	Hosts     string // named in the privacy notice, e.g. "Vercel and Neon"
 	CronKey   string // lets a scheduler call /cron/tick
 	TrustProx bool
+	OnVercel  bool // Vercel says who is asking in its own header
 	Dev       bool
 }
 
