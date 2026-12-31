@@ -64,6 +64,7 @@ function wake() {
   try { localStorage.removeItem("asleep-until"); } catch {}
   root.classList.remove("asleep");
   if (theme) theme.content = daylight;
+  unfull();
 }
 
 if (document.querySelector(".again")) {
@@ -95,6 +96,15 @@ function click() {
     source.start();
   } catch {} // the click is a nicety
 }
+
+// Links opened from an app like Reddit keep that app's bright bars around the
+// page, whatever color we ask for. Full screen is the only way to put them out.
+// iPhones don't offer it, and on a computer it would be a surprise.
+const full = () => {
+  if (!droid || installed || document.fullscreenElement) return;
+  root.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+};
+const unfull = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -248,6 +258,7 @@ for (const box of document.querySelectorAll(".player")) {
       audio.pause();
       audio.currentTime = 0;
       reset();
+      unfull();
       return;
     }
     if (!audio) {
@@ -267,11 +278,14 @@ for (const box of document.querySelectorAll(".player")) {
     label.textContent = "Stop";
     button.setAttribute("aria-label", "Stop");
     try {
-      await audio.play();
+      const playing = audio.play();
+      full(); // only allowed during the tap itself
+      await playing;
       did("start");
     } catch (e) {
       if (!shade) return; // stopped before it began
       reset();
+      unfull();
       note.textContent = "The sound didn't load. Here are the words instead.";
       const words = document.querySelector(".transcript");
       words.closest("[hidden]")?.removeAttribute("hidden");
@@ -517,10 +531,13 @@ if (rest) {
     face.focus({ preventScroll: true });
     scrollTo(0, 0);
     try {
-      await mine.play();
+      const playing = mine.play();
+      full();
+      await playing;
     } catch {
       if (audio !== mine || !rest.classList.contains("playing")) return; // stopped before it began
       still();
+      unfull();
       choice.audio = null;
       note.textContent = "The sound didn't load. Check your connection and try again.";
       return;
@@ -531,7 +548,11 @@ if (rest) {
     if (rest.classList.contains("playing")) lock = held;
     else held?.release().catch(() => {});
   };
-  face.addEventListener("click", () => rest.classList.contains("playing") ? still() : start(choices[0]));
+  face.addEventListener("click", () => {
+    if (!rest.classList.contains("playing")) return start(choices[0]);
+    still();
+    unfull();
+  });
   for (const c of choices) c.addEventListener("click", () => start(c));
 }
 
