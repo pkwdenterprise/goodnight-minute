@@ -100,14 +100,11 @@ details{margin:1rem 0}
 summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underline;text-underline-offset:.2em}
 .transcript{margin:0;text-align:center}
 .transcript summary{display:inline-block;list-style:none;font-size:.8125rem;padding:.5rem .75rem}
-.transcript summary::-webkit-details-marker,.about summary::-webkit-details-marker{display:none}
+.transcript summary::-webkit-details-marker{display:none}
 .more{text-align:center}
 .more details{margin:0}
 .more summary{display:inline-block;list-style:none;font-size:.9375rem;line-height:1.5;padding:.625rem .75rem}
 .more details[open] summary{color:var(--lamp)}
-.about section{text-align:left}
-.about section:first-of-type{margin-top:1.25rem}
-.about section:last-of-type{margin-bottom:2rem}
 .landing .offer{margin-top:2rem}
 .transcript p{font-family:Literata,Georgia,serif;font-size:1.125rem}
 
@@ -149,8 +146,6 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 .ends{display:flex;justify-content:space-between;padding:0 .875rem;color:var(--soft)}
 .ask{text-align:center}
 .awake-link{display:inline-block;font-size:.9375rem;line-height:1.5;padding:.625rem .75rem;color:var(--soft)}
-.more .about{display:inline}
-.more .about[open]{display:block}
 .zzz{position:relative;width:6rem;height:6rem;margin:0;color:#8a6b3c}
 .zzz svg{display:block}
 .zzz span{position:absolute;font:500 1.25rem/1 Literata,Georgia,serif;color:#a98a5c;left:62%;top:30%;opacity:0;animation:drift 7.5s ease-out infinite}
@@ -337,3 +332,17 @@ textarea{display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--li
 .quiets li:last-child button{border-bottom:1px solid #2c2126}
 .quiets b{font-weight:400}
 .quiets span{color:#8b7780;font-size:.9375rem;white-space:nowrap}
+
+/* the introduction: first visit, then from the link at the bottom */
+.intro{display:none}
+.first:not(.asleep) .intro:not(.known){position:fixed;inset:0;z-index:20;display:flex;overflow:auto;padding:1.5rem 1.375rem max(1.5rem,env(safe-area-inset-bottom));background:linear-gradient(var(--wall),var(--dusk))}
+.first:not(.asleep):has(.intro:not(.known)) body{overflow:hidden}
+.intro>div{width:100%;max-width:31.25rem;margin:auto}
+.intro h1{outline:0}
+.intro ul{list-style:none;padding:0;margin:2rem 0}
+.intro li{display:flex;gap:1rem;margin-bottom:1.25rem}
+.intro li p{margin:0}
+.intro li svg{flex:none;width:2rem;height:2rem;fill:none;stroke:var(--lamp);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.intro .hint{text-align:center;margin:.875rem 0 0}
+.first:not(.asleep):has(.intro:not(.known)) .landing{visibility:hidden}
+@media (max-height:640px){.intro .name{display:none}.first:not(.asleep) .intro:not(.known){padding-top:1rem;padding-bottom:1rem}.intro ul{margin:1.25rem 0}.intro li{margin-bottom:.75rem}}

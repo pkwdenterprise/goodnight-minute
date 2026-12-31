@@ -601,3 +601,32 @@ for (const b of document.querySelectorAll('button[name="action"][value="delete"]
     try { for (const k of Object.keys(localStorage)) if (k.startsWith(NOTE)) localStorage.removeItem(k); } catch {}
   });
 }
+
+// ---- the introduction ----
+
+const intro = document.querySelector(".intro");
+if (intro) {
+  const page = document.querySelector(".landing");
+  const link = page.querySelector(".how-link");
+  const done = intro.querySelector("button");
+  link.hidden = false;
+  const open = () => {
+    root.classList.add("first");
+    intro.classList.remove("known");
+    page.inert = true;
+    intro.scrollTop = 0;
+    intro.querySelector("h1").focus({ preventScroll: true });
+  };
+  const close = () => {
+    if (!page.inert) return;
+    try { localStorage.setItem("met", "1"); } catch {}
+    root.classList.remove("first");
+    page.inert = false;
+    scrollTo(0, 0);
+    document.querySelector(".player button")?.focus({ preventScroll: true });
+  };
+  if (root.classList.contains("first") && !intro.classList.contains("known")) open();
+  link.addEventListener("click", () => { done.textContent = "Back to the lamp"; open(); });
+  done.addEventListener("click", close);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+}

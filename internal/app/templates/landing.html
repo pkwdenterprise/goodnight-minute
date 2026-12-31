@@ -20,34 +20,6 @@
 
 <div class="more">
 <a class="awake-link" href="/awake">Can't sleep?</a>
-<details class="about">
-<summary>What's this?</summary>
-<section>
-<h2 class="headline">A small, gentle ritual to end your day.</h2>
-<p class="promise">One minute to unwind. The rest of the night is yours.</p>
-<p>The day asks a lot of you. This asks for one minute. Take a slow breath, let your shoulders drop, and leave tomorrow for tomorrow.</p>
-</section>
-
-<section>
-<h2>Your ritual, your way</h2>
-<p>Some nights it's a minute of quiet audio. Other nights it's two pages of a book, or a line in a notebook. Do whatever helps you let go of the day.</p>
-</section>
-
-<section class="how">
-<h2>How it works</h2>
-<ol>
-<li>Pick a time that suits your evening.</li>
-<li>Your phone gives you one quiet reminder when it's time to unwind.</li>
-<li>Take your minute, then put the phone down for the night.</li>
-</ol>
-<p>Skip a night or stop whenever you like. If you go quiet, so do we.</p>
-<p>It's for US adults who stay on their phones past their stopping time three or more nights a week.</p>
-<figure class="text-sample">
-<div class="bubble"><b>Ready to wind down?</b><br>Your minute is here when you want it.</div>
-<figcaption>What the reminder says.</figcaption>
-</figure>
-</section>
-</details>
 </div>
 
 <section class="offer">
@@ -61,6 +33,20 @@
 <section class="install"{{if .Member}} data-member data-key="{{.A.PushKey}}"{{end}} hidden>
 <p class="quiet"><button type="button">Add it to your home screen</button></p>
 </section>
+<p class="quiet"><button type="button" class="how-link" hidden>How it works</button></p>
 {{template "foot" .}}
 </div>
+<section class="intro{{if .Member}} known{{end}}" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+<div>
+<p class="name">The Goodnight Minute</p>
+<h1 id="intro-title" tabindex="-1">End the day with one quiet minute</h1>
+<ul>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l3 9H5l3-9ZM12 12v8M8 20.5h8M16 12v4"/></svg><p><b>Pull the cord.</b> The lamp fades while a voice helps you let go of the day.</p></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><p><b>Put the phone down.</b> The screen goes dark, and the rest of the night is yours.</p></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></svg><p><b>Awake at 3 AM?</b> Open it again for something quiet to help you rest.</p></li>
+</ul>
+<button type="button" class="button">Show me the lamp</button>
+<p class="hint">No account, and nothing to set up.</p>
+</div>
+</section>
 {{end}}
