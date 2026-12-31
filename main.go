@@ -83,7 +83,7 @@ func run() error {
 		},
 		PublicURL: strings.TrimRight(env("PUBLIC_URL", ""), "/"),
 		Operator:  env("OPERATOR_NAME", ""), Support: env("SUPPORT_EMAIL", ""), Number: env("DISPLAY_NUMBER", ""),
-		Price: env("PRICE", "$9.99"), AuthToken: env("TWILIO_AUTH_TOKEN", ""), AdminPass: env("ADMIN_PASSWORD", ""),
+		Price: env("PRICE", "$1.99"), AuthToken: env("TWILIO_AUTH_TOKEN", ""), AdminPass: env("ADMIN_PASSWORD", ""),
 		TrustProx: env("TRUST_PROXY", "") == "1", CronKey: env("CRON_SECRET", ""), Dev: *dev,
 	}
 	// Vercel runs the program only while it answers requests and keeps no files,
@@ -116,7 +116,7 @@ func run() error {
 		addr = "127.0.0.1:" + port
 		o.PublicURL = "http://localhost:" + port
 		o.Operator, o.Support = env("OPERATOR_NAME", "Your Name"), env("SUPPORT_EMAIL", "help@example.com")
-		o.Number, o.AdminPass, o.Price = env("DISPLAY_NUMBER", "(555) 010-0199"), env("ADMIN_PASSWORD", "dev"), env("PRICE", "$9.99")
+		o.Number, o.AdminPass, o.Price = env("DISPLAY_NUMBER", "(555) 010-0199"), env("ADMIN_PASSWORD", "dev"), env("PRICE", "$1.99")
 		key = make([]byte, 32)
 		if dir, err = os.MkdirTemp("", "goodnight-dev-"); err != nil {
 			return err
