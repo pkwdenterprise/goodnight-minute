@@ -176,6 +176,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /me", a.me)
 	m.HandleFunc("GET /profile", a.profile)
 	m.HandleFunc("POST /profile", a.profileSave)
+	m.HandleFunc("POST /did", a.did)
 	m.HandleFunc("GET /bell", a.bell)
 	m.HandleFunc("GET /bell/count", a.bellCount)
 	m.HandleFunc("GET /bell/{id}", a.bellOpen)

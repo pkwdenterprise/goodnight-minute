@@ -1,6 +1,14 @@
 {{define "main"}}{{with .Data}}
 <h1>Pilot results</h1>
 <p>{{.Confirmed}} confirmed.{{range $k, $v := .Statuses}} {{$v}} {{$k}}.{{end}} These are small, self-selected numbers: good for deciding what to fix, not for proving cause.</p>
+<table><caption>Visitors, all time (different devices)</caption>
+<tr><th>Came from</th><th>Visited</th><th>Started a minute</th><th>Finished it</th><th>Used night help</th><th>Opened reminder signup</th><th>Turned on reminders</th><th>Opened from home screen</th></tr>
+{{with .Everyone}}<tr><td><b>{{.Name}}</b></td><td>{{index .N "visit"}}</td><td>{{index .N "start"}}</td><td>{{index .N "finish"}}</td><td>{{index .N "night"}}</td><td>{{index .N "remind"}}</td><td>{{index .N "join"}}</td><td>{{index .N "app"}}</td></tr>{{end}}
+{{range .From}}<tr><td>{{.Name}}</td><td>{{index .N "visit"}}</td><td>{{index .N "start"}}</td><td>{{index .N "finish"}}</td><td>{{index .N "night"}}</td><td>{{index .N "remind"}}</td><td>{{index .N "join"}}</td><td>{{index .N "app"}}</td></tr>{{end}}</table>
+<table><caption>Visitors by day (Pacific time)</caption>
+<tr><th>Day</th><th>Visited</th><th>New</th><th>Started a minute</th><th>Finished it</th><th>Used night help</th><th>Opened reminder signup</th><th>Turned on reminders</th><th>Opened from home screen</th></tr>
+{{range .Days}}<tr><td>{{.Name}}</td><td>{{index .N "visit"}}</td><td>{{.New}}</td><td>{{index .N "start"}}</td><td>{{index .N "finish"}}</td><td>{{index .N "night"}}</td><td>{{index .N "remind"}}</td><td>{{index .N "join"}}</td><td>{{index .N "app"}}</td></tr>{{else}}<tr><td colspan="9">Nobody yet. Counting began on December 31.</td></tr>{{end}}</table>
+<p data-mine>Each device is counted once a day per column. This browser has opened the results page, so its visits aren't counted.</p>
 {{if .MissingAudio}}<p class="error">Still playing a draft or placeholder, not a final recording: {{range $i, $m := .MissingAudio}}{{if $i}}, {{end}}{{$m}}{{end}}</p>{{end}}
 {{if .Testers}}<table><caption>Testers</caption>
 <tr><th>Name</th><th>Mobile</th><th>Joined</th><th>Reminders</th><th>Nights used</th><th>Last used</th></tr>
@@ -24,7 +32,7 @@
 <tr><th>Yes</th><th>No</th><th>Already off</th><th>Skipped</th><th>Texts sent</th><th>Unanswered</th></tr>
 <tr><td>{{index .Down "yes"}}</td><td>{{index .Down "no"}}</td><td>{{index .Down "already"}}</td><td>{{index .Down "skipped"}}</td><td>{{.MorningsSent}}</td><td>{{.MorningsUnanswered}}</td></tr></table>
 <p>The long session for people who can't sleep was started {{.Awake}} {{if eq .Awake 1}}time{{else}}times{{end}}.</p>
-<table><caption>Where people came from</caption>
+<table><caption>Signups by source</caption>
 <tr><th>Source</th><th>Page views</th><th>Not eligible</th><th>Confirmed</th><th>First use</th><th>Repeat use</th></tr>
 {{range .Sources}}<tr><td>{{.Name}}</td><td>{{.Visits}}</td><td>{{.Ineligible}}</td><td>{{.Signups}}</td><td>{{.First}}</td><td>{{.Repeat}}</td></tr>{{else}}<tr><td colspan="6">Share {{$.A.PublicURL}}/?src=linkedin to track a source.</td></tr>{{end}}</table>
 <table><caption>Reminders sent</caption>

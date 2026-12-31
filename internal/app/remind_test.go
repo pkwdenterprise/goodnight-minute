@@ -464,3 +464,30 @@ func TestBell(t *testing.T) {
 		t.Fatal("no test sent, or not listed")
 	}
 }
+
+func TestTrafficCountsDevices(t *testing.T) {
+	r, _, c := phoneRig(t, "2027-01-02 12:00")
+	did := func(step, src, first string) {
+		do(t, c, r, "/did", url.Values{"step": {step}, "src": {src}, "first": {first}})
+	}
+	did("visit", "reddit", "1")
+	did("visit", "reddit", "1")
+	did("start", "reddit", "1")
+	did("visit", "", "1")
+	did("nonsense", "reddit", "1")
+	r.until("2027-01-03 12:00")
+	did("visit", "Reddit", "")
+	rep, err := r.a.Report()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := rep.Everyone; e.N["visit"] != 3 || e.N["start"] != 1 || e.N["nonsense"] != 0 {
+		t.Fatal(e)
+	}
+	if rep.From[0].Name != "reddit" || rep.From[0].N["visit"] != 2 {
+		t.Fatal(rep.From)
+	}
+	if d := rep.Days; len(d) != 2 || d[0].Name != "Sun Jan 3" || d[0].N["visit"] != 1 || d[0].New != 0 || d[1].New != 3 {
+		t.Fatal(d)
+	}
+}

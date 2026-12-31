@@ -41,7 +41,7 @@ func newRig(t *testing.T, start string) *rig {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if _, e = raw.Exec(`DROP SCHEMA IF EXISTS vault CASCADE; DROP TABLE IF EXISTS participants, nights, tokens, messages, counts, limits, seen, cleared, overnight`); e != nil {
+		if _, e = raw.Exec(`DROP SCHEMA IF EXISTS vault CASCADE; DROP TABLE IF EXISTS participants, nights, tokens, messages, counts, limits, seen, cleared, overnight, daily`); e != nil {
 			t.Fatal(e)
 		}
 		raw.Close()

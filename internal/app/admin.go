@@ -40,6 +40,8 @@ type Report struct {
 	Awake                              int
 	Testers                            []testerRow
 	Codes                              []string
+	Days, From                         []trafficRow
+	Everyone                           trafficRow
 	Twilio                             []string // what a test of the settings found
 	MissingAudio                       []string
 }
@@ -193,6 +195,9 @@ func (a *App) Report() (r Report, err error) {
 		}
 	}
 	if r.Testers, err = a.testers(ps, by); err != nil {
+		return
+	}
+	if r.Days, r.From, r.Everyone, err = a.traffic(); err != nil {
 		return
 	}
 	cs, err := a.St.Counts()

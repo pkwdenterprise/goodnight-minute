@@ -12,6 +12,33 @@ function tell(url, fields) {
   }).catch(() => {});
 }
 
+// Count each step once a day per device, without an ID. The browser keeps the
+// list, so nothing we receive can be tied to anyone.
+function did(step) {
+  try {
+    if (localStorage.getItem("mine")) return; // someone who runs the site
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+    const log = JSON.parse(localStorage.getItem("did") || "{}");
+    if (log[step] === day) return;
+    const first = !log[step];
+    log[step] = day;
+    if (!log.src) log.src = new URLSearchParams(location.search).get("src") || "direct";
+    localStorage.setItem("did", JSON.stringify(log));
+    tell("/did", { step, src: log.src, first: first ? "1" : "" });
+  } catch {} // no storage, so it can't be counted fairly
+}
+if (document.querySelector("[data-mine]")) {
+  try { localStorage.setItem("mine", "1"); } catch {}
+} else {
+  const seen = () => {
+    if (document.visibilityState !== "visible") return;
+    did("visit");
+    if (matchMedia("(display-mode: standalone)").matches) did("app");
+  };
+  seen();
+  document.addEventListener("visibilitychange", seen);
+}
+
 // Counting the visit from a script, not from the page load, keeps link
 // previews and carrier scanners from looking like a person.
 const open = document.querySelector("[data-open]");
@@ -150,6 +177,7 @@ for (const box of document.querySelectorAll(".player")) {
   };
 
   const finish = async () => {
+    did("finish");
     // The lamp switches itself off: a click, then a moment of real dark.
     tug();
     box.classList.add("off");
@@ -239,6 +267,7 @@ for (const box of document.querySelectorAll(".player")) {
     button.setAttribute("aria-label", "Stop");
     try {
       await audio.play();
+      did("start");
     } catch (e) {
       if (!shade) return; // stopped before it began
       reset();
@@ -322,6 +351,7 @@ if (guide) {
 
 const remind = document.querySelector(".remind");
 if (remind) {
+  did("remind");
   const show = (state) => {
     for (const el of document.querySelectorAll("[data-state]")) el.hidden = el.dataset.state !== state;
   };
@@ -373,6 +403,7 @@ if (remind) {
       const res = await fetch("/remind", { method: "POST", body: fields });
       const reply = await res.json();
       if (reply.next) {
+        did("join");
         try { localStorage.setItem("endpoint", sub.endpoint); } catch {}
         location.assign(reply.next);
       } else say(reply.error);
@@ -450,6 +481,7 @@ if (rest) {
       return;
     }
     tell("/awake", {});
+    did("night");
     const held = await navigator.wakeLock?.request("screen").catch(() => null);
     if (rest.classList.contains("playing")) lock = held;
     else held?.release().catch(() => {});

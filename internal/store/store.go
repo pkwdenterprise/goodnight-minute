@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS seen (participant_id TEXT PRIMARY KEY, at INTEGER NOT
 CREATE TABLE IF NOT EXISTS overnight (participant_id TEXT PRIMARY KEY, last_night TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cleared (participant_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS counts (source TEXT, event TEXT, n INTEGER, PRIMARY KEY (source, event));
+CREATE TABLE IF NOT EXISTS daily (day TEXT, source TEXT, event TEXT, firsts INTEGER, n INTEGER, PRIMARY KEY (day, source, event));
 CREATE TABLE IF NOT EXISTS limits (key_hash TEXT NOT NULL, at INTEGER NOT NULL);
 `
 
@@ -864,6 +865,34 @@ func (s *Store) MessageTally() ([]Tally, error) {
 
 func (s *Store) Count(source, event string) {
 	s.activity.Exec(`INSERT INTO counts VALUES (?,?,1) ON CONFLICT(source,event) DO UPDATE SET n=counts.n+1`, source, event)
+}
+
+// Step is how many devices did one thing on one day. Firsts counts those that
+// had never done it before, so adding them up gives different devices.
+type Step struct {
+	Day, Source, Event string
+	Firsts, N          int
+}
+
+func (s *Store) CountStep(day, source, event string, first bool) {
+	s.activity.Exec(`INSERT INTO daily VALUES (?,?,?,?,1) ON CONFLICT(day,source,event) DO UPDATE SET n=daily.n+1, firsts=daily.firsts+excluded.firsts`,
+		day, source, event, flag(first))
+}
+
+func (s *Store) Steps() (out []Step, err error) {
+	rows, err := s.activity.Query(`SELECT day,source,event,firsts,n FROM daily ORDER BY day DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x Step
+		if err := rows.Scan(&x.Day, &x.Source, &x.Event, &x.Firsts, &x.N); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) Counts() ([]Tally, error) {
