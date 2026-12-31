@@ -5,6 +5,9 @@
 {{if not .Err}}<p class="lede">{{.Note}}</p>
 <p>We just sent you a test notification. Didn't see it? Look in your phone's notification settings for Goodnight, and check whether a Focus or Do Not Disturb is on.</p>{{end}}
 <p><a class="button" href="/">Back to the lamp</a></p>
+{{if not .Err}}<section class="install" hidden><button type="button" class="second" data-install>Get the app</button>
+<p class="hint">Goes straight on your home screen. No app store.</p>
+<p class="done" role="status" hidden>It's on its way to your home screen. Look for the lamp.</p></section>{{end}}
 {{if not .Err}}{{if .P.MorningOn}}<p>We'll also ask how it went, at {{pretty .P.Morning}} the next morning.</p>
 {{else}}<form method="post" action="/on" class="quiet"><button>Also ask me how it went the next morning</button></form>{{end}}{{end}}
 {{if and (not .Err) .Overnight}}<p>An hour after each reminder, we also leave one silent card, "Need help sleeping?", in case you're awake in the night. You can turn it off in settings.</p>{{end}}

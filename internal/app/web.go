@@ -167,6 +167,14 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET /install", func(w http.ResponseWriter, r *http.Request) {
 		a.render(w, 200, "install", view{Title: "Add to your home screen", Light: "lamp", NoIndex: true})
 	})
+	// A short address to say out loud or print.
+	m.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
+		to := "/install"
+		if s := r.URL.Query().Get("src"); s != "" {
+			to += "?src=" + source(s)
+		}
+		http.Redirect(w, r, to, http.StatusFound)
+	})
 	m.HandleFunc("GET /question", a.question)
 	m.HandleFunc("POST /on", a.morningOn)
 	m.HandleFunc("GET /remind", a.remindPage)

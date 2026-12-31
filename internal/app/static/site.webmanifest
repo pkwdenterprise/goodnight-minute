@@ -2,7 +2,7 @@
  "id": "/",
  "name": "The Goodnight Minute",
  "short_name": "Goodnight",
- "description": "A small, gentle ritual to end your day.",
+ "description": "One quiet minute to end the day. Pull the cord, the lamp fades, and a voice helps you let go. No account needed.",
  "start_url": "/?src=app",
  "scope": "/",
  "display": "standalone",
@@ -14,6 +14,11 @@
  ],
  "background_color": "#4a2740",
  "theme_color": "#4a2740",
+ "screenshots": [
+  {"src": "/static/screen-1.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "What a night looks like"},
+  {"src": "/static/screen-2.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Pull the cord and the light fades"},
+  {"src": "/static/screen-3.jpg", "sizes": "780x1688", "type": "image/jpeg", "form_factor": "narrow", "label": "Something quiet for 3 AM"}
+ ],
  "icons": [
   {
    "src": "/static/icon-192.png?v=2",

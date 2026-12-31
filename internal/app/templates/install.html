@@ -1,9 +1,26 @@
 {{define "main"}}
 <p class="name"><a href="/">The Goodnight Minute</a></p>
-<h1>Keep it on your home screen</h1>
+<div class="tile"><img src="/static/icon.svg?v=2" alt="" width="72" height="72"><div><h1>Put Goodnight on your phone</h1><p>No app store, no account.</p></div></div>
+<p class="done lede" role="status" hidden>It's on its way to your home screen. Look for the lamp, and open it from there.</p>
 {{template "iphone" .}}
-<div class="elsewhere" hidden>
-<p class="lede">Open your browser's menu and choose <b>Install</b> or <b>Add to Home Screen</b>.</p>
+<div class="android" data-host="{{.A.Host}}" hidden>
+<div class="only-app"><p class="lede">You're inside another app's browser, which can't install anything. One tap takes you to Chrome.</p>
+<a class="button" data-chrome href="https://{{.A.Host}}/install">Open in Chrome</a></div>
+<button type="button" class="button" data-install hidden>Install</button>
+<div class="by-hand" hidden>
+<ol class="steps">
+<li class="on-chrome">Tap {{template "i-dots"}} in Chrome's corner, next to the address.</li>
+<li class="on-samsung">Tap {{template "i-menu"}} in the bottom corner, then <b>Add to</b> or <b>Add page to</b>.</li>
+<li class="on-firefox">Tap {{template "i-dots"}} next to the address. You may need <b>More</b>.</li>
+<li><span class="on-chrome">Tap <b>Add to Home screen</b>, then <b>Install</b>.</span><span class="on-samsung">Tap <b>Home screen</b>, then <b>Add</b>.</span><span class="on-firefox">Tap <b>Add to Home screen</b>, then <b>Add</b>.</span></li>
+<li>Open <b>Goodnight</b> from your home screen. Look for the lamp.</li>
+</ol>
 </div>
-<p><a href="/">Back to the lamp</a></p>
+</div>
+<div class="elsewhere" hidden>
+<p class="lede">On your phone, go to <b>{{.A.Host}}/app</b></p>
+<button type="button" class="second" data-install hidden>Install it on this computer instead</button>
+</div>
+<noscript><p class="lede">Open your browser's menu and choose <b>Add to Home Screen</b> or <b>Install</b>.</p></noscript>
+<p class="small"><a href="/">Back to the lamp</a></p>
 {{end}}

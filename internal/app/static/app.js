@@ -293,31 +293,61 @@ const apple = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navi
 
 const keyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
-// Android and desktop browsers offer an install prompt; iPhones only have the
-// Share menu, so there the button explains it.
+const ua = navigator.userAgent;
+const droid = /android/i.test(ua);
+// Which steps an Android phone needs. A browser inside another app can't install.
+const droidKind = /; wv\)|FBAN|FBAV|Instagram|LinkedInApp|Snapchat|Pinterest/i.test(ua) ? "app"
+  : /SamsungBrowser/i.test(ua) ? "samsung" : /Firefox/i.test(ua) ? "firefox" : "chrome";
+
+// Android and desktop browsers can install from a button, but Chrome only allows
+// it once someone has spent a little time here. Until then, and on iPhones, the
+// button leads to the steps.
+const setup = document.querySelector(".android");
 const install = document.querySelector(".install");
-if (install) {
+if (setup || install) {
   navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  const buttons = [...document.querySelectorAll("[data-install]")];
   let offer;
-  if (apple && !installed) install.hidden = false;
+  const byHand = () => {
+    setup.querySelector(".by-hand").hidden = false;
+    setup.querySelector("[data-install]").hidden = !offer;
+  };
+  const done = () => {
+    offer = null;
+    for (const el of document.querySelectorAll(".android,.elsewhere,.install>:not(.done)")) el.hidden = true;
+    for (const el of document.querySelectorAll(".done")) el.hidden = false;
+  };
+  if (install && (apple || droid) && !installed) install.hidden = false;
+  if (setup && droid) {
+    setup.hidden = false;
+    setup.dataset.kind = droidKind;
+    if (droidKind === "app") {
+      setup.querySelector("[data-chrome]").href = `intent://${setup.dataset.host}/install${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
+    } else if (droidKind === "chrome" && location.hash !== "#steps") {
+      setup.querySelector("[data-install]").hidden = false;
+    } else byHand();
+  }
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     offer = e;
-    install.hidden = false;
+    if (install) install.hidden = false;
+    for (const b of buttons) b.hidden = false;
   });
-  addEventListener("appinstalled", () => { install.hidden = true; });
-  install.querySelector("button").addEventListener("click", async () => {
+  addEventListener("appinstalled", done);
+  for (const b of buttons) b.addEventListener("click", async () => {
     if (!offer) {
-      location.href = "/install";
+      if (setup) byHand();
+      else location.href = "/install#steps";
       return;
     }
-    offer.prompt();
-    await offer.userChoice;
-    offer = null;
-    install.hidden = true;
+    const asked = offer;
+    offer = null; // each offer works once
+    asked.prompt();
+    if ((await asked.userChoice).outcome === "accepted") done();
+    else if (setup && droid) byHand();
   });
   // Browsers sometimes replace a subscription. Opening the app keeps ours fresh.
-  if ("member" in install.dataset && window.Notification?.permission === "granted") {
+  if (install && "member" in install.dataset && window.Notification?.permission === "granted") {
     navigator.serviceWorker?.ready.then(async (reg) => {
       const sub = await reg.pushManager.getSubscription()
         || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(install.dataset.key) });
@@ -333,14 +363,20 @@ if (install) {
 // so the arrow points at the first button and the moving picture shows the rest.
 const guide = document.querySelector(".iphone");
 if (guide) {
-  const ua = navigator.userAgent;
   const phone = /iphone|ipod/i.test(ua);
   const other = /CriOS|FxiOS|EdgiOS|OPT\/|OPiOS|DuckDuckGo|GSA\/|Brave/i.test(ua);
   const safari = phone && !other ? Number(/Version\/(\d+)/.exec(ua)?.[1] || 0) : 0;
   guide.hidden = !apple;
-  guide.dataset.safari = safari >= 27 ? "27" : safari === 26 ? "26" : safari ? "18" : phone && !other ? "app" : "0";
+  guide.dataset.safari = phone && /CriOS/i.test(ua) ? "c" : safari >= 27 ? "27" : safari === 26 ? "26" : safari ? "18" : phone && !other ? "app" : "0";
   const elsewhere = document.querySelector(".elsewhere");
-  if (elsewhere) elsewhere.hidden = apple;
+  if (elsewhere) elsewhere.hidden = apple || droid;
+  guide.querySelector("[data-copy]").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+      b.textContent = "Copied. Now open Safari";
+    } catch { b.textContent = "Couldn't copy. Type the address below"; }
+  });
   // Safari tucks its buttons away on the way down, and the arrow goes with them.
   let last = scrollY;
   addEventListener("scroll", () => {

@@ -334,6 +334,11 @@ func TestInstallPage(t *testing.T) {
 			t.Fatal(p, code)
 		}
 	}
+	w := httptest.NewRecorder()
+	r.a.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/app?src=Flyer%0A1", nil))
+	if to := w.Header().Get("Location"); w.Code != 302 || to != "/install?src=flyer1" {
+		t.Fatal(w.Code, to)
+	}
 }
 
 func TestEveryNotificationAlerts(t *testing.T) {

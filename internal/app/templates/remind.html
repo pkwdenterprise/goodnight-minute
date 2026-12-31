@@ -11,6 +11,7 @@
 <div data-state="unsupported" hidden>
 <h1>One gentle reminder each evening</h1>
 <p class="lede">This browser can't show reminders. Open this page in Chrome on Android, or update your iPhone to iOS 16.4 or later.</p>
+<a class="button" href="/install">Show me how</a>
 </div>
 <form method="post" action="/remind" class="remind" data-state="form" data-key="{{.A.PushKey}}">
 <h1>{{if .Here}}Reminders on this device too{{else}}One gentle reminder each evening{{end}}</h1>

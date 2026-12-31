@@ -154,8 +154,7 @@ summary{cursor:pointer;padding:.5rem 0;color:var(--soft);text-decoration:underli
 @keyframes drift{0%{opacity:0;transform:translate(0,0)}20%{opacity:.9}75%{opacity:.5}100%{opacity:0;transform:translate(3rem,-5rem)}}
 
 .landing .install:not([hidden]){margin-top:1rem;text-align:center}
-.install .quiet{justify-content:center;margin:0}
-.install-how{color:var(--soft)}
+.install .hint{margin:.625rem 0 0}
 
 .steps{padding-left:1.375rem;margin:0 0 1rem}
 .steps li{padding:.375rem 0 .375rem .25rem}
@@ -236,11 +235,22 @@ th{color:var(--soft);font-weight:400}
 .i{width:1.3em;height:1.3em;vertical-align:-.28em;fill:currentColor}
 .i.line{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .arrow{fill:none;stroke:var(--act);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;width:1.5rem;height:2rem}
-.iphone :is(.on26,.on27,.on18,.on0,.only-app){display:none}
-.iphone[data-safari="26"] li.on26,.iphone[data-safari="27"] li.on27,.iphone[data-safari="18"] li.on18,.iphone:is([data-safari="0"],[data-safari="app"]) li.on0{display:list-item}
+.iphone :is(.on26,.on27,.on18,.on0,.onc,.only-app){display:none}
+.iphone[data-safari="26"] li.on26,.iphone[data-safari="27"] li.on27,.iphone[data-safari="18"] li.on18,.iphone[data-safari="c"] li.onc,.iphone:is([data-safari="0"],[data-safari="app"]) li.on0{display:list-item}
 .iphone[data-safari="26"] p.on26,.iphone[data-safari="27"] p.on27,.iphone[data-safari="app"] .only-app{display:block}
 .iphone[data-safari="26"] .bar .on26,.iphone[data-safari="27"] .bar .on27,.iphone[data-safari="18"] .bar .on18{display:flex}
-.iphone:is([data-safari="0"],[data-safari="app"]) :is(.demo,.coach){display:none}
+.iphone:is([data-safari="0"],[data-safari="app"],[data-safari="c"]) :is(.demo,.coach){display:none}
+.iphone[data-safari="app"] .steps{display:none}
+.android :is(.only-app,.on-chrome,.on-samsung,.on-firefox){display:none}
+.android[data-kind="app"] .only-app{display:block}
+.android[data-kind="chrome"] li.on-chrome,.android[data-kind="samsung"] li.on-samsung,.android[data-kind="firefox"] li.on-firefox{display:list-item}
+.android[data-kind="chrome"] span.on-chrome,.android[data-kind="samsung"] span.on-samsung,.android[data-kind="firefox"] span.on-firefox{display:inline}
+.android .by-hand{margin-top:1.5rem}
+[data-install][hidden]{display:none}
+.tile{display:flex;gap:1rem;align-items:center;margin-bottom:1.75rem}
+.tile img{flex:none}
+.tile h1{font-size:1.625rem}
+.tile p{margin:.25rem 0 0;color:var(--soft)}
 .demo{position:relative;height:13.5rem;max-width:22rem;margin:1rem auto 1.25rem;overflow:hidden;background:var(--night);border:1px solid var(--line);border-top:0;border-radius:0 0 2rem 2rem;-webkit-mask:linear-gradient(transparent,#000 2.5rem);mask:linear-gradient(transparent,#000 2.5rem)}
 .demo p{margin:0}
 .demo .bar{position:absolute;left:1rem;right:1rem;bottom:.875rem;height:2.75rem;display:flex;gap:.5rem;align-items:center}
@@ -291,7 +301,7 @@ th{color:var(--soft);font-weight:400}
 .iphone[data-safari="18"] .coach .arrow{left:calc(50% - 1rem)}
 .iphone[data-safari="18"] .coach span{left:calc(50% + 1.75rem);bottom:1.25rem}
 .away .coach{opacity:0}
-body:has(.iphone:not([hidden])) main{padding-bottom:6rem}
+body:has(.iphone:not([hidden]):not([data-safari="0"],[data-safari="c"],[data-safari="app"])) main{padding-bottom:6rem}
 @keyframes bob{to{transform:translateY(.375rem)}}
 @media (prefers-reduced-motion:reduce){.demo *,.coach .arrow{animation:none!important}.demo :is(.sheet,.a1){display:none}}
 
