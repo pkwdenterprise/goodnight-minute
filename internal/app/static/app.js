@@ -660,5 +660,6 @@ if (intro) {
   if (root.classList.contains("first") && !intro.classList.contains("known")) open();
   link.addEventListener("click", () => { done.textContent = "Back to the lamp"; open(); });
   done.addEventListener("click", close);
+  intro.querySelector(".later a")?.addEventListener("click", () => { try { localStorage.setItem("met", "1"); } catch {} });
   addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 }

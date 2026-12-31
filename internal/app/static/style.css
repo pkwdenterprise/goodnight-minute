@@ -306,8 +306,9 @@ body:has(.iphone:not([hidden])) main{padding-bottom:6rem}
 .told:empty{display:none}
 
 /* the bell, and what it opens */
-.bell{position:absolute;z-index:3;top:max(.5rem,env(safe-area-inset-top));right:max(.5rem,env(safe-area-inset-right));width:2.75rem;height:2.75rem;display:grid;place-items:center;color:var(--soft)}
-.bell svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.icons{position:absolute;z-index:3;top:max(.5rem,env(safe-area-inset-top));right:max(.5rem,env(safe-area-inset-right));display:flex}
+.icons a{position:relative;width:2.75rem;height:2.75rem;display:grid;place-items:center;color:var(--soft)}
+.icons svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .badge{position:absolute;top:.25rem;right:.125rem;min-width:1.125rem;height:1.125rem;padding:0 .25rem;border-radius:1rem;background:var(--act);color:var(--on-act,#2c1727);font:700 .75rem/1.125rem Atkinson,system-ui,sans-serif;text-align:center}
 .badge[hidden]{display:none}
 .notices{list-style:none;padding:0;margin:0 0 1.5rem}
@@ -346,3 +347,4 @@ textarea{display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--li
 .intro .hint{text-align:center;margin:.875rem 0 0}
 .first:not(.asleep):has(.intro:not(.known)) .landing{visibility:hidden}
 @media (max-height:640px){.intro .name{display:none}.first:not(.asleep) .intro:not(.known){padding-top:1rem;padding-bottom:1rem}.intro ul{margin:1.25rem 0}.intro li{margin-bottom:.75rem}}
+.intro .later{margin-top:.25rem}

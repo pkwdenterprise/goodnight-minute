@@ -117,7 +117,7 @@ func TestReminderFromSignupToMorning(t *testing.T) {
 	if _, b, at := do(t, c, r, "/me", nil); !strings.HasSuffix(at, "/settings") || !strings.Contains(b, "Your evening reminder") {
 		t.Fatal(at)
 	}
-	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, "Reminder settings") {
+	if _, b, _ := do(t, c, r, "/", nil); !strings.Contains(b, `aria-label="Settings"`) {
 		t.Fatal("home page doesn't know this browser")
 	}
 }
