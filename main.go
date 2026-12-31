@@ -187,6 +187,9 @@ func run() error {
 	// An API key is the better login, since it can be revoked on its own. The
 	// account SID and auth token work too.
 	a.NightCard = true
+	if !*dev {
+		a.Parallel = 20
+	}
 	a.Moved = env("PUBLIC_URL", "") != "" && !strings.HasSuffix(a.Host(), ".vercel.app")
 	login := []string{"TWILIO_API_KEY", "TWILIO_API_SECRET"}
 	if len(unset(login)) == 2 && env("TWILIO_AUTH_TOKEN", "") != "" {

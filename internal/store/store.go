@@ -204,7 +204,7 @@ func OpenPostgres(dsn string, key []byte) (*Store, error) {
 	if err != nil {
 		return nil, errors.New("can't use DATABASE_URL")
 	}
-	raw.SetMaxOpenConns(5)
+	raw.SetMaxOpenConns(10)
 	raw.SetConnMaxIdleTime(time.Minute)
 	d := db{raw, true}
 	s.contacts, s.activity = d, d
@@ -679,6 +679,24 @@ VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING`, n.ID, n.ParticipantID, n.Date, fla
 }
 
 // ClaimMorning marks the follow-up as sent, once.
+// LastNights returns everyone's most recent night in one query, by participant.
+func (s *Store) LastNights() (map[string]pilot.Night, error) {
+	rows, err := s.activity.Query(`SELECT ` + nCols + ` FROM nights AS n WHERE date=(SELECT MAX(date) FROM nights WHERE participant_id=n.participant_id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]pilot.Night{}
+	for rows.Next() {
+		n, err := scanN(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[n.ParticipantID] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) ClaimMorning(nightID string, t time.Time) (bool, error) {
 	r, err := s.activity.Exec(`UPDATE nights SET morning_sent_at=? WHERE id=? AND morning_sent_at=0`, unix(t), nightID)
 	if err != nil {

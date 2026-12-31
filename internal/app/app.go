@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"goodnight/internal/pilot"
@@ -38,9 +39,10 @@ type Options struct {
 
 type App struct {
 	Options
-	St   *store.Store
-	SMS  sms.Sender // nil until texting is set up
-	Push Pusher     // notifications
+	St       *store.Store
+	SMS      sms.Sender // nil until texting is set up
+	Push     Pusher     // notifications
+	Parallel int        // messages sent at once; one if zero
 	// NightCard leaves a silent notification an hour after the evening one.
 	NightCard bool
 	// Verify confirms phone numbers at signup. Without it nobody is asked for one.
@@ -104,9 +106,19 @@ func (a *App) Tick(ctx context.Context) {
 	if err != nil {
 		slog.Error("plan", "err", err)
 	}
+	// Most people pick the same few times, so send many at once. The host stops
+	// a run that takes too long, and whoever was left would hear nothing.
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, max(1, a.Parallel))
 	for _, o := range out {
-		a.deliver(ctx, o)
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			a.deliver(ctx, o)
+		}()
 	}
+	wg.Wait()
 }
 
 func (a *App) plan(now time.Time) ([]outgoing, error) {
@@ -115,6 +127,10 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 		return nil, err
 	}
 	a.St.DropExpiredTokens(now.Add(-24 * time.Hour))
+	lasts, err := a.St.LastNights()
+	if err != nil {
+		return nil, err
+	}
 	var out []outgoing
 	for _, p := range ps {
 		if p.Status == pilot.Pending && now.Sub(p.CreatedAt) > 48*time.Hour {
@@ -127,13 +143,9 @@ func (a *App) plan(now time.Time) ([]outgoing, error) {
 		if p.Status == pilot.Pending || p.Status == pilot.Stopped || p.Status == pilot.Waiting {
 			continue
 		}
-		ns, err := a.St.Nights(p.ID)
-		if err != nil {
-			return out, err
-		}
 		var last *pilot.Night
-		if len(ns) > 0 {
-			last = &ns[len(ns)-1]
+		if n, ok := lasts[p.ID]; ok {
+			last = &n
 		}
 		if a.NightCard && p.Status == pilot.Active && pilot.CardDue(last, now.In(pilot.Loc(p.TZ))) {
 			if ok, err := a.St.ClaimOvernight(p.ID, last.Date); err != nil {
