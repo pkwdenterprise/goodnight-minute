@@ -224,6 +224,33 @@ func (a *App) shown(w http.ResponseWriter, r *http.Request) {
 }
 
 // me opens settings for this browser.
+// earlier moves the evening reminder half an hour, for someone who keeps going
+// to bed later than they meant to.
+func (a *App) earlier(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.member(r)
+	if !ok {
+		answer(w, 401, "error", "Open Settings to change your reminder.")
+		return
+	}
+	m, err := pilot.Clock(p.Evening)
+	if err == nil {
+		m = (m + 24*60 - 30) % (24 * 60)
+		p.Evening = fmt.Sprintf("%02d:%02d", m/60, m%60)
+		err = pilot.CheckTimes(p)
+	}
+	if err != nil {
+		answer(w, 422, "error", "Your reminder is already as early as it can go.")
+		return
+	}
+	now := a.Now()
+	if err := a.update(p.ID, func(q *pilot.Participant) { q.Evening, q.EligibleAt = p.Evening, now }); err != nil {
+		slog.Error("earlier", "err", err)
+		answer(w, 500, "error", "That didn't save. You can change the time in Settings.")
+		return
+	}
+	answer(w, 200, "at", pilot.Pretty(p.Evening))
+}
+
 func (a *App) me(w http.ResponseWriter, r *http.Request) {
 	p, ok := a.member(r)
 	if !ok {

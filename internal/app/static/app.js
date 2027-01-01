@@ -106,6 +106,17 @@ const full = () => {
 };
 const unfull = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 
+// How each night went, kept only on this phone.
+const KEPT = ["note:", "slept:", "used:", "asked:"];
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const kept = (prefix) => {
+  try {
+    return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(prefix))
+      .map((k) => [k.slice(prefix.length), read(k)]).filter(([, v]) => v));
+  } catch { return {}; }
+};
+
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 for (const box of document.querySelectorAll(".player")) {
@@ -189,6 +200,8 @@ for (const box of document.querySelectorAll(".player")) {
 
   const finish = async () => {
     did("finish");
+    const night = "used:" + nightOf(Date.now());
+    keep(night, [...new Set([...(read(night) || []), box.dataset.clip])]);
     // The lamp switches itself off: a click, then a moment of real dark.
     tug();
     box.classList.add("off");
@@ -488,6 +501,103 @@ if (nights) {
   for (const e of ["input", "pointerup", "keyup"]) slider.addEventListener(e, (ev) => { if (ev.key !== "Tab") read(); });
 }
 
+// ---- how the night went, and what might help ----
+
+const slept = document.querySelector(".slept");
+if (slept) {
+  const hour = new Date().getHours();
+  const date = slept.dataset.date || nightOf(Date.now());
+  const saved = read("slept:" + date) || {};
+  // The home page only asks in the morning, and only after a night that began here.
+  if (slept.dataset.date || (hour >= 5 && hour < 12 && read("used:" + date) && !saved.slept)) slept.hidden = false;
+  const why = slept.querySelector(".why");
+  const pick = (name) => slept.querySelector(`input[name="${name}"]:checked`)?.value || "";
+  for (const [k, v] of Object.entries(saved)) {
+    const box = slept.querySelector(`input[name="${k}"][value="${v}"]`);
+    if (box) box.checked = true;
+  }
+  why.hidden = pick("slept") !== "badly";
+  slept.addEventListener("change", () => {
+    const bad = pick("slept") === "badly";
+    why.hidden = !bad;
+    keep("slept:" + date, { slept: pick("slept"), why: bad ? pick("why") : "" });
+    slept.querySelector("[role=status]").textContent = "Kept, only on this phone. We never see it.";
+  });
+}
+
+const offer = document.querySelector(".suggestion");
+if (offer) {
+  const now = new Date();
+  const tonight = nightOf(now);
+  const picks = Object.fromEntries(JSON.parse(offer.dataset.picks).map((c) => [c.ID, c]));
+  const home = document.querySelector(".lengths input")?.value;
+  const evening = now.getHours() >= 17 || now.getHours() < 5;
+  const passed = read("asked:tonight") === tonight;
+  const idea = evening && !passed ? suggest({ tonight, nights: kept("slept:"), used: kept("used:"), asked: kept("asked:"), home }) : null;
+  const words = offer.querySelector("p");
+  const [yes, no] = offer.querySelectorAll("button");
+  const member = "member" in offer.dataset;
+  const title = `\u201c${picks[idea?.clip]?.Title}\u201d`;
+  const say = {
+    doctor: ["You\u2019ve had a lot of rough nights lately. If it keeps up, it\u2019s worth telling a doctor. There are treatments that help.", ""],
+    woke: ["Two rough nights, and you woke in one of them. If it happens tonight, there\u2019s something quiet ready for you.", "Show me"],
+    late: member ? ["Two rough nights, and you were up late. Want your reminder 30 minutes earlier?", "Yes, earlier"]
+      : ["Two rough nights, and you were up late. Want a reminder to put the phone down?", "Set a reminder"],
+    try: [{ mind: "Two rough nights, and a busy mind.", body: "Two rough nights, and a tense body." }[idea?.why] || "Two rough nights.", "Yes, that one"],
+    same: [`${title} seems to suit you. Same again?`, "Yes, that one"],
+  }[idea?.kind];
+  // A reminder may already have opened the very one we'd suggest.
+  const playing = offer.dataset.tok && document.querySelector(".player")?.dataset.clip;
+  if (say && !(playing && playing === idea.clip)) {
+    words.textContent = idea.kind === "try" ? `${say[0]} Try ${title} tonight?` : say[0];
+    yes.textContent = say[1];
+    yes.hidden = !say[1];
+    if (!say[1]) no.textContent = "Okay";
+    offer.hidden = false;
+  }
+  const close = () => {
+    keep("asked:tonight", tonight);
+    if (["doctor", "late"].includes(idea.kind)) keep("asked:" + idea.kind, tonight);
+  };
+  no.addEventListener("click", () => { close(); offer.hidden = true; });
+  yes.addEventListener("click", async () => {
+    if (idea.kind === "woke") {
+      close();
+      location.href = "/awake";
+    } else if (idea.kind === "late" && !member) {
+      close();
+      location.href = "/remind";
+    } else if (idea.kind === "late") {
+      yes.disabled = true;
+      let reply = {};
+      try { reply = await (await fetch("/earlier", { method: "POST" })).json(); } catch {}
+      if (reply.at || reply.error) close();
+      words.textContent = reply.at ? `Done. Your reminder comes at ${reply.at} from now on.`
+        : reply.error || "That didn\u2019t save. Check your connection and try again.";
+      yes.disabled = false;
+      yes.hidden = no.hidden = !!(reply.at || reply.error);
+    } else if (offer.dataset.tok) {
+      close();
+      location.href = `${offer.dataset.tok}?go=guide&clip=${idea.clip}`;
+    } else {
+      // Joins the lengths under the lamp, already chosen. Start is still theirs.
+      const chip = [...document.querySelectorAll(".lengths input")].find((l) => l.value === idea.clip)
+        || document.querySelector(".picked input");
+      if (chip.closest(".picked")) {
+        chip.value = idea.clip;
+        chip.dataset.cues = JSON.stringify(picks[idea.clip].Cues);
+        chip.nextElementSibling.textContent = picks[idea.clip].Title;
+        chip.closest(".picked").hidden = false;
+      }
+      chip.checked = true;
+      chip.dispatchEvent(new Event("change"));
+      close();
+      offer.hidden = true;
+      document.querySelector(".lamp-button").focus({ preventScroll: true });
+    }
+  });
+}
+
 // ---- awake in the night ----
 
 const rest = document.querySelector(".rest");
@@ -672,32 +782,36 @@ if (jot) {
 }
 const jots = document.querySelector(".jots");
 if (jots) {
-  let keys = [];
-  try { keys = Object.keys(localStorage).filter((k) => k.startsWith(NOTE)).sort().reverse(); } catch {}
-  for (const k of keys) {
+  const notes = {};
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(NOTE)) notes[k.slice(NOTE.length)] = localStorage.getItem(k); } catch {}
+  const nights = kept("slept:");
+  const HOW = { well: "Slept well", okay: "Slept okay", badly: "Slept badly" };
+  const WHY = { mind: "busy mind", body: "tense body", woke: "woke in the night", late: "up too late" };
+  const days = [...new Set([...Object.keys(notes), ...Object.keys(nights)])].sort().reverse();
+  for (const d of days) {
     const li = document.createElement("li");
-    const day = document.createElement("b");
-    day.textContent = new Date(k.slice(NOTE.length) + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-    const text = document.createElement("span");
-    text.textContent = localStorage.getItem(k);
-    li.append(day, text);
+    const add = (tag, text) => { if (text) li.append(Object.assign(document.createElement(tag), { textContent: text })); };
+    add("b", new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }));
+    add("small", [HOW[nights[d]?.slept], WHY[nights[d]?.why]].filter(Boolean).join(", "));
+    add("span", notes[d]);
     jots.append(li);
   }
   const erase = document.querySelector(".clear");
-  document.querySelector(".none").hidden = keys.length > 0;
-  erase.hidden = !keys.length;
+  document.querySelector(".none").hidden = days.length > 0;
+  erase.hidden = !days.length;
   erase.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (!confirm("Erase all your notes? This can't be undone.")) return;
-    for (const k of keys) localStorage.removeItem(k);
+    if (!confirm("Erase your notes and how you slept? This can't be undone.")) return;
+    forget();
     location.reload();
   });
 }
+function forget() {
+  try { for (const k of Object.keys(localStorage)) if (KEPT.some((p) => k.startsWith(p))) localStorage.removeItem(k); } catch {}
+}
 // Deleting everything includes what is only here.
 for (const b of document.querySelectorAll('button[name="action"][value="delete"]')) {
-  b.form.addEventListener("submit", () => {
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith(NOTE)) localStorage.removeItem(k); } catch {}
-  });
+  b.form.addEventListener("submit", forget);
 }
 
 // ---- the introduction ----

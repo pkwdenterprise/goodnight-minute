@@ -1,6 +1,7 @@
 {{define "main"}}
 <div class="middle night" data-open="/n/{{.Tok}}">
 <h1>Ready to wind down?</h1>
+{{template "suggestion" .}}
 <nav class="choices" aria-label="Tonight's options">
 {{range $i, $c := .Data.Choices}}<a href="/n/{{$.Tok}}?go={{$c.Key}}" class="choice{{if eq $i 0}} first{{end}}"><b>{{$c.Label}}</b><span>{{$c.Detail}}</span></a>{{end}}
 </nav>

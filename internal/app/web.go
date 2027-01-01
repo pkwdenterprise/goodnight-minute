@@ -36,6 +36,9 @@ var pages = func() map[string]*template.Template {
 		"pretty": pilot.Pretty, "theme": pilot.ThemeName, "has": func(l []string, s string) bool { return slices.Contains(l, s) },
 		"day":   func(d string) string { t, _ := time.Parse("2006-01-02", d); return t.Format("January 2") },
 		"times": times,
+		// Recordings a suggestion can start. The rules are in static/suggest.js.
+		"picks":    func() []pilot.Clip { return append([]pilot.Clip{pilot.LongScan}, pilot.Clips...) },
+		"longscan": func() string { return pilot.LongScan.ID },
 		"upto": func(n int) []int {
 			o := make([]int, n+1)
 			for i := range o {
@@ -175,6 +178,7 @@ func (a *App) Handler() http.Handler {
 		}
 		http.Redirect(w, r, to, http.StatusFound)
 	})
+	m.HandleFunc("POST /earlier", a.earlier)
 	m.HandleFunc("GET /question", a.question)
 	m.HandleFunc("POST /on", a.morningOn)
 	m.HandleFunc("GET /remind", a.remindPage)
@@ -349,6 +353,9 @@ func (a *App) landing(w http.ResponseWriter, r *http.Request) {
 
 // countSource keeps made-up ?src= values from filling the table.
 func (a *App) countSource(src, event string) {
+	if a.Trial {
+		return
+	}
 	cs, _ := a.St.Counts()
 	seen := map[string]bool{}
 	for _, c := range cs {

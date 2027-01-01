@@ -1,6 +1,7 @@
 {{define "main"}}
 <div class="middle night" data-open="/n/{{.Tok}}">
 {{template "error" .}}
+{{template "suggestion" .}}
 <form method="post" action="/n/{{.Tok}}">
 <input type="hidden" name="path" value="mine">
 <fieldset class="sentence"><legend><h1>Tonight I'll put my phone on the charger and</h1></legend>

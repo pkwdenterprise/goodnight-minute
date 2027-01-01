@@ -359,3 +359,16 @@ textarea{display:block;width:100%;padding:.875rem 1rem;border:1px solid var(--li
 .first:not(.asleep):has(.intro:not(.known)) .landing{visibility:hidden}
 @media (max-height:640px){.intro .name{display:none}.first:not(.asleep) .intro:not(.known){padding-top:1rem;padding-bottom:1rem}.intro ul{margin:1.25rem 0}.intro li{margin-bottom:.75rem}}
 .intro .later{margin-top:.25rem}
+
+/* how the night went, and one idea for tonight */
+.slept,.suggestion{margin:1.25rem 0 1.75rem;padding:1rem 1.125rem;border:1px solid var(--line);border-radius:.875rem}
+.slept[hidden],.suggestion[hidden],.why[hidden],.picked[hidden],.suggestion button[hidden]{display:none}
+.slept fieldset{border:0;padding:0;margin:0 0 1rem}
+.slept .hint{margin:0}
+.segments.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+.suggestion{text-align:left}
+.suggestion p{margin:0 0 .875rem}
+.suggestion p:has(+.buttons>.yes[hidden]+.no[hidden]){margin:0}
+.suggestion .yes{border-color:var(--act);color:var(--act);font-weight:700}
+.landing .suggestion{background:#3a1f33}
+.lengths{flex-wrap:wrap}

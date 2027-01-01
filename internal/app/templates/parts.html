@@ -112,3 +112,22 @@
 <p class="coach"><span>Start here</span>{{template "arrow" "real"}}</p>
 </div>
 {{end}}
+
+{{/* Outside every form, so a browser without our script can't send the answers. */}}
+{{define "slept"}}<div class="slept"{{with .N.Date}} data-date="{{.}}"{{end}} hidden>
+<fieldset><legend>How did you sleep?</legend><div class="segments">
+<label><input type="radio" name="slept" value="well" form="none"><span>Well</span></label>
+<label><input type="radio" name="slept" value="okay" form="none"><span>Okay</span></label>
+<label><input type="radio" name="slept" value="badly" form="none"><span>Badly</span></label></div></fieldset>
+<fieldset class="why" hidden><legend>What got in the way?</legend><div class="segments two">
+<label><input type="radio" name="why" value="mind" form="none"><span>Busy mind</span></label>
+<label><input type="radio" name="why" value="body" form="none"><span>Tense body</span></label>
+<label><input type="radio" name="why" value="woke" form="none"><span>Woke in the night</span></label>
+<label><input type="radio" name="why" value="late" form="none"><span>Up too late</span></label></div></fieldset>
+<p class="hint" role="status">Only on this phone. We never see it.</p>
+</div>{{end}}
+
+{{define "suggestion"}}<div class="suggestion" data-picks="{{json picks}}"{{if .Tok}} data-tok="/n/{{.Tok}}"{{end}}{{if or .Member .Tok}} data-member{{end}} hidden>
+<p role="status"></p>
+<div class="buttons"><button type="button" class="yes"></button><button type="button" class="no">Not tonight</button></div>
+</div>{{end}}

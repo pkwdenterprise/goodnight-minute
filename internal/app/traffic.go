@@ -42,7 +42,7 @@ func (a *App) did(w http.ResponseWriter, r *http.Request) {
 	for _, s := range steps {
 		known = known || s == event
 	}
-	if !known || !a.St.Allow("did:"+a.clientIP(r), 120, time.Hour, a.Now()) {
+	if !known || a.Trial || !a.St.Allow("did:"+a.clientIP(r), 120, time.Hour, a.Now()) {
 		return
 	}
 	src := source(r.PostFormValue("src"))
