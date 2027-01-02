@@ -117,6 +117,21 @@ const kept = (prefix) => {
   } catch { return {}; }
 };
 
+// Once the lamp is off, ask whether to do it again tomorrow. Dim, for two
+// minutes at most, and never more than three nights to someone who says nothing.
+const ASKED = "again";
+function askAgain() {
+  const box = document.querySelector(".after");
+  const was = read(ASKED) || { n: 0 };
+  if (!box || was.over || was.n >= 3) return;
+  keep(ASKED, { n: was.n + 1 });
+  did("asked");
+  box.hidden = false;
+  const timer = setTimeout(() => { box.hidden = true; }, 2 * 60 * 1000);
+  box.querySelector("button").onclick = () => { clearTimeout(timer); keep(ASKED, { over: true }); box.hidden = true; };
+  box.querySelector("a").onclick = () => did("yes");
+}
+
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 for (const box of document.querySelectorAll(".player")) {
@@ -217,6 +232,7 @@ for (const box of document.querySelectorAll(".player")) {
     try { localStorage.setItem("asleep-until", Date.now() + 8 * 60 * 60 * 1000); } catch {}
     reset(); // also lets the screen switch itself off
     sleep(Date.now() + 8 * 60 * 60 * 1000);
+    askAgain();
   };
 
   // The home page offers a longer version.
@@ -687,11 +703,76 @@ if (badge) {
   addEventListener("pageshow", (e) => { if (e.persisted) ring(); });
 }
 
-// ---- an optional profile ----
+// ---- the same again tomorrow ----
+
+const again = document.querySelector(".tomorrow select");
+if (again) {
+  // The time it is now is the best guess at a good time.
+  const now = new Date();
+  const q = Math.round((now.getHours() * 60 + now.getMinutes()) / 15) * 15 % 1440;
+  const near = [Math.floor(q / 60), q % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  if ([...again.options].some((o) => o.value === near)) again.value = near;
+
+  const cal = document.querySelector("[data-calendar]");
+  const push = document.querySelector(".by-push");
+  const needsApp = apple && !installed;
+  push.classList.toggle("app", needsApp);
+  push.hidden = !needsApp && !("PushManager" in window);
+  // First is what works with nothing to install. Android can notify from the browser.
+  if (!document.querySelector(".how .first")) {
+    if (needsApp || push.hidden) cal.classList.add("first");
+    else {
+      push.parentElement.prepend(push);
+      push.firstElementChild.classList.add("first");
+    }
+  }
+  const src = (() => { try { return JSON.parse(localStorage.getItem("did") || "{}").src; } catch {} })() || "direct";
+  const aim = () => {
+    const at = again.value;
+    for (const a of document.querySelectorAll("[data-go]")) a.href = `${a.dataset.go}?${new URLSearchParams({ at, src })}`;
+    // Tonight if that is still ahead and they haven't had their minute, else tomorrow.
+    const night = nightOf(Date.now());
+    const day = new Date(night + "T12:00");
+    const on = () => {
+      const d = new Date(day);
+      if (at < "12:00") d.setDate(d.getDate() + 1);
+      const [h, m] = at.split(":");
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    if (read("used:" + night) || on() < Date.now() + 10 * 60 * 1000) day.setDate(day.getDate() + 1);
+    const d = on();
+    const pad = (n) => String(n).padStart(2, "0");
+    const date = [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())];
+    if (droid) {
+      const stamp = (x) => x.join("") + "T" + at.replace(":", "") + "00";
+      const end = new Date(document.querySelector(".tomorrow").dataset.end + "T12:00");
+      end.setDate(end.getDate() + 1); // noon after the last night, which is past it in every US zone
+      const last = [end.getFullYear(), pad(end.getMonth() + 1), pad(end.getDate())].join("");
+      cal.href = "https://calendar.google.com/calendar/render?" + new URLSearchParams({
+        action: "TEMPLATE", text: "Your goodnight minute", dates: stamp(date) + "/" + stamp(date), recur: `RRULE:FREQ=DAILY;UNTIL=${last}T150000Z`,
+        details: `Pull the cord and unwind: ${location.origin}/?src=calendar`, ctz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      cal.target = "_blank";
+      cal.rel = "noopener";
+    } else cal.href = "/minute.ics?" + new URLSearchParams({ at, on: date.join("-") });
+  };
+  aim();
+  again.addEventListener("change", aim);
+  cal.addEventListener("click", () => {
+    did("calendar");
+    keep(ASKED, { over: true });
+    document.querySelector(".google").hidden = !droid;
+    document.querySelector(".after-calendar").hidden = false;
+  });
+}
+
+// ---- a confirmed number: an optional profile, or reminders by text ----
 
 const profile = document.querySelector(".profile");
 if (profile) {
   const { name, phone, code } = Object.fromEntries(["name", "phone", "code"].map((id) => [id, profile.querySelector("#" + id)]));
+  const texting = profile.classList.contains("texting");
   const send = profile.querySelector("[data-send]");
   const told = profile.querySelector(".told");
   const box = profile.querySelector(".code");
@@ -732,7 +813,13 @@ if (profile) {
     if (code.value.length < 6 || checking) return;
     checking = true;
     let reply = await ask("/code/check", { phone: phone.value, code: code.value });
-    if (reply.proof) reply = await ask("/profile", { name: name?.value || "", phone: phone.value, proof: reply.proof });
+    if (reply.proof && texting) {
+      reply = await ask("/text", { ...Object.fromEntries(new FormData(profile)), proof: reply.proof, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (reply.next) {
+        did("join");
+        keep(ASKED, { over: true });
+      }
+    } else if (reply.proof) reply = await ask("/profile", { name: name?.value || "", phone: phone.value, proof: reply.proof });
     if (reply.next) return location.assign(reply.next);
     checking = false;
     code.select();

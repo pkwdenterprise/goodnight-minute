@@ -178,6 +178,10 @@ func (a *App) Handler() http.Handler {
 		}
 		http.Redirect(w, r, to, http.StatusFound)
 	})
+	m.HandleFunc("GET /tomorrow", a.tomorrow)
+	m.HandleFunc("GET /minute.ics", a.calendar)
+	m.HandleFunc("GET /text", a.textPage)
+	m.HandleFunc("POST /text", a.textSave)
 	m.HandleFunc("POST /earlier", a.earlier)
 	m.HandleFunc("GET /question", a.question)
 	m.HandleFunc("POST /on", a.morningOn)

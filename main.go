@@ -112,6 +112,7 @@ func run() error {
 	addr := ":" + port
 	var key []byte
 	var sender sms.Sender
+	textOff := ""
 	if *dev {
 		addr = "127.0.0.1:" + port
 		o.PublicURL = "http://localhost:" + port
@@ -130,11 +131,9 @@ func run() error {
 		if vercel {
 			need = append(need, "DATABASE_URL", "CRON_SECRET")
 		}
-		// Texting is optional. Reminders go out as notifications without it.
+		// Texting is optional. Without all four, or with a half-finished setup, it
+		// stays off and the results page says why.
 		texting := []string{"TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "DISPLAY_NUMBER"}
-		if n := unset(texting); len(n) > 0 && len(unset(texting[2:])) < 2 {
-			need = append(need, n...)
-		}
 		if missing := unset(need); len(missing) > 0 {
 			return fmt.Errorf("set these first: %s\n(to try it without any of them, run with -dev)", strings.Join(missing, ", "))
 		}
@@ -157,7 +156,7 @@ func run() error {
 			sender = &sms.Twilio{AccountSID: env("TWILIO_ACCOUNT_SID", ""), AuthToken: o.AuthToken,
 				From: env("TWILIO_FROM", ""), PublicURL: o.PublicURL}
 		} else {
-			slog.Warn("texting isn't set up, so reminders go out as notifications only")
+			textOff = "To turn them on, set " + strings.Join(unset(texting), ", ") + ", but only once the number is approved."
 		}
 		if env("DATABASE_URL", "") == "" {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -186,7 +185,7 @@ func run() error {
 	// says so on the results page, so the site never goes down over it.
 	// An API key is the better login, since it can be revoked on its own. The
 	// account SID and auth token work too.
-	a.NightCard = true
+	a.NightCard, a.TextOff = true, textOff
 	if !*dev {
 		a.Parallel = 20
 	}
@@ -217,6 +216,9 @@ func run() error {
 		ph := app.NewPhone(start)
 		a.UseDevPhone(ph)
 		a.Verify = app.DevCodes{Phone: ph}
+		if env("DEV_TEXTS", "") == "off" { // as before Twilio approves the number
+			a.SMS = nil
+		}
 	}
 	if m := a.MissingAudio(); len(m) > 0 {
 		slog.Warn("these recordings are missing, so a placeholder sound plays", "files", m)

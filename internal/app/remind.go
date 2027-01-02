@@ -69,7 +69,7 @@ func (a *App) remindPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := view{Title: "Evening reminder", Light: "lamp", NoIndex: true, P: p, Data: source(r.URL.Query().Get("src"))}
 	if !ok {
-		v.P = pilot.Participant{Evening: "22:00"}
+		v.P = pilot.Participant{Evening: eveningField(r)}
 		v.Note = a.closed()
 	}
 	v.Here = ok && here
@@ -95,19 +95,7 @@ func readSub(r *http.Request) (sub push.Subscription, raw []byte, err error) {
 
 func (a *App) remind(w http.ResponseWriter, r *http.Request) {
 	now := a.Now()
-	p := pilot.Participant{ID: store.NewID(), CreatedAt: now, ConfirmedAt: now, EligibleAt: now, Source: source(r.PostFormValue("src")),
-		TZ: r.PostFormValue("tz"), Evening: r.PostFormValue("evening"), QuietEnd: "07:00", Ritual: pilot.RitualIdeas[0].Text,
-		Morning: "08:00", Baseline: -1, Week1: -1, Status: pilot.Active}
-	p.PhoneDown = p.Evening
-	for _, t := range pilot.Themes {
-		p.Themes = append(p.Themes, t.ID)
-	}
-	// Quiet hours start an hour after the reminder. Settings can change them.
-	if m, err := pilot.Clock(p.Evening); err == nil {
-		m = (m + 60) % (24 * 60)
-		p.QuietStart = fmt.Sprintf("%02d:%02d", m/60, m%60)
-	}
-
+	p := newcomer(r, now)
 	sub, raw, subErr := readSub(r)
 	old, back := a.member(r)
 	if !back && subErr == nil { // cookies cleared, same phone
@@ -191,7 +179,7 @@ func (a *App) remindOn(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/remind", 303)
 		return
 	}
-	v := view{Title: "Reminders are on", Light: "dim", NoIndex: true, P: p, Note: a.firstText(p), Overnight: a.St.Overnight(p.ID)}
+	v := view{Title: "Reminders are on", Light: "dim", NoIndex: true, P: p, Note: a.firstText(p), Overnight: a.St.Overnight(p.ID), Push: a.St.CountDevices(p.ID) > 0}
 	if r.URL.Query().Get("check") != "" {
 		v.Err = "The test notification didn't go through. Check that notifications are allowed for this app, then turn reminders on again."
 	}
@@ -206,6 +194,10 @@ func (a *App) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := "/on"
+	if a.St.CountDevices(p.ID) == 0 { // reached by text, and a test would cost one
+		http.Redirect(w, r, "/me", 303)
+		return
+	}
 	if !a.St.Allow("test:"+p.ID, 6, time.Hour, a.Now()) || a.send(r.Context(), p.ID, "", "test", note{push: push.Message{
 		Title: "This is a test", Body: "Your reminders will look like this.", URL: a.PublicURL + "/"}}) != "sent" {
 		next = "/on?check=1"
@@ -223,7 +215,6 @@ func (a *App) shown(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// me opens settings for this browser.
 // earlier moves the evening reminder half an hour, for someone who keeps going
 // to bed later than they meant to.
 func (a *App) earlier(w http.ResponseWriter, r *http.Request) {
@@ -251,6 +242,7 @@ func (a *App) earlier(w http.ResponseWriter, r *http.Request) {
 	answer(w, 200, "at", pilot.Pretty(p.Evening))
 }
 
+// me opens settings for this browser.
 func (a *App) me(w http.ResponseWriter, r *http.Request) {
 	p, ok := a.member(r)
 	if !ok {

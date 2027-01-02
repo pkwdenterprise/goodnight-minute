@@ -4,7 +4,7 @@ One evening reminder, one minute, then a phone-free night. A single Go program s
 
 **Reminders are app notifications.** People turn them on at `/remind`; signup asks for a name and a confirmed mobile number once Twilio Verify is set up (`TWILIO_API_KEY`, `TWILIO_API_SECRET`, `TWILIO_VERIFY_SID`), and for neither before that. The number is only for asking testers how it went; the results page lists them. The messages go through Apple's and Google's push services, encrypted, using a key derived from `DATA_KEY`. On an iPhone, the site has to be added to the home screen first (iOS 16.4 or later).
 
-**Texting is built but switched off.** It turns on when the four Twilio settings are present, with its own signup form at `/join`. The section "Go live" below is about texting; skip steps 1 and 3 without it.
+**Texting is built but switched off.** It turns on when the four Twilio settings are present, with its own signup at `/text` (one page, number confirmed by code). Until then `/text` shows the form, switched off, so Twilio's reviewers can read the consent wording. The older, longer form at `/join` still works but nothing links to it. The section "Go live" below is about texting; skip steps 1 and 3 without it.
 
 ## Try it
 
@@ -20,7 +20,7 @@ No accounts or keys are needed and no real texts are sent. Open the signup page 
 
 ## Go live
 
-1. **Get a texting number approved.** In Twilio, buy a toll-free number and submit toll-free verification, or register a local number for A2P 10DLC. US carriers block texts from unregistered numbers. Reviewers look at the signup page, so put the site online first. Use these for the form:
+1. **Get a texting number approved.** In Twilio, buy a toll-free number and submit toll-free verification, or register a local number for A2P 10DLC. US carriers block texts from unregistered numbers. Reviewers look at the signup page, `https://YOUR-DOMAIN/text`, so put the site online first. Don't set `TWILIO_FROM` until the number is approved, or people will sign up for texts that never arrive. Use these for the form:
    - Use case: one opted-in wellness reminder each evening, optional morning check-in.
    - Opt-in: web form at `/join` with an unchecked consent box, then a reply of YES.
    - Links: `/privacy` and `/terms`.

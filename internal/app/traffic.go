@@ -15,8 +15,9 @@ import (
 
 // steps are what a visitor can do, in the order they usually do it.
 // Look is getting past the introduction. Try is the first of playing a minute,
-// playing something at night, or turning on reminders.
-var steps = []string{"visit", "look", "try", "start", "finish", "night", "remind", "join", "app"}
+// playing something at night, or turning on reminders. Asked is the question
+// after the minute; yes and calendar are what came of it.
+var steps = []string{"visit", "look", "try", "start", "finish", "night", "asked", "yes", "calendar", "remind", "join", "app"}
 
 // automatic is the source for visits by programs: Vercel photographs the site
 // after each update, and search engines and scanners look in.

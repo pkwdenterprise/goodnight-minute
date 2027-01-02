@@ -18,6 +18,8 @@
 <h1 class="unseen">Goodnight. Time to sleep.</h1>
 <details class="moon"><summary aria-label="Sleeping. Show a way back.">{{template "zzz"}}</summary>
 <div class="ways"><a href="/awake">Can't sleep?</a><button type="button" class="again">Turn the lamp back on</button></div></details>
+{{if and (not .Member) (not .Note)}}<div class="after" hidden><p>Want this again tomorrow night?</p>
+<p><a href="/tomorrow?src={{.Data}}">Yes, remind me</a><button type="button">No thanks</button></p></div>{{end}}
 </section>
 
 <div class="more">

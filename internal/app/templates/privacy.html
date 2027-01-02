@@ -2,12 +2,13 @@
 <p class="name"><a href="/">The Goodnight Minute</a></p>
 <h1>Privacy policy</h1>
 <div class="prose">
-<p>In effect from December 29, 2026. This covers The Goodnight Minute website, app and reminders.</p>
+<p>In effect from January 2, 2027. This covers The Goodnight Minute website, app and reminders.</p>
 <h2>What we keep</h2>
 <p>You can use the lamp without telling us anything. If you turn on reminders, we keep the address your browser gives us for reaching your phone, encrypted, with the date you agreed. We also keep the time zone your phone is set to, reminder times, quiet hours and ritual choices, when reminders were sent, which ritual you started, and the answers you choose to give.</p>
-{{if .A.Verify}}<p>Reminders don't need your name or number. If you choose to add them, to use more than one device, we text you a code to confirm the number. We keep both, encrypted, to recognize you on your devices, and so a real person can call or text you to ask how it's going. We don't send reminders or marketing to that number.</p>
+{{if .A.Verify}}<p>Reminders don't need your name or number. If you choose to add them, to use more than one device, we text you a code to confirm the number. We keep both, encrypted, to recognize you on your devices, and so a real person can call or text you to ask how it's going. We don't send marketing to that number, and reminders only if you choose them by text.</p>
 {{end}}<p>{{if .A.Verify}}That address, and your name and number if you add them, are{{else}}That address is{{end}} stored separately from your activity. The two are linked only by a random code. A cookie on your device lets the app open your own settings.</p>
-{{if .A.SMS}}<p>If you sign up by text instead, we keep your mobile number in place of that address, encrypted in the same way.</p>{{end}}
+{{if or .A.SMS .A.Verify}}<p>If you choose reminders by text instead, we keep your mobile number in place of that address, encrypted in the same way, with the date you agreed.</p>{{end}}
+<p>If you put the reminder in your own calendar, it stays there. We don't see it, and deleting it ends it.</p>
 <p>If you email us, we use your address only to reply, or to tell you when signup opens if you asked.</p>
 <p>If you play the whole minute on our home page, your browser remembers that for eight hours, so the page stays dark. That stays on your device and isn't sent to us.</p>
 <h2>What we don't keep</h2>
@@ -17,7 +18,7 @@
 <h2>AI</h2>
 <p>No AI looks at your information or decides what you see. Suggestions follow a few fixed rules, and every line was written in advance. The recordings use a computer-generated voice.</p>
 <h2>Who else handles it</h2>
-<p>Apple, Google, Mozilla or Microsoft carry the notification to your phone, depending on your browser. We encrypt what it says, so they can't read it. Your phone tells us when it has shown one, so we can tell whether reminders arrive. {{if or .A.SMS .A.Verify}}Twilio delivers {{if .A.SMS}}texts{{else}}the text with your code{{end}} and keeps its own delivery records. {{end}}{{if .A.Hosts}}{{.A.Hosts}} run the site and database for us. {{end}}They may use it only to provide those services.</p>
+<p>Apple, Google, Mozilla or Microsoft carry the notification to your phone, depending on your browser. We encrypt what it says, so they can't read it. Your phone tells us when it has shown one, so we can tell whether reminders arrive. {{if or .A.SMS .A.Verify}}Twilio delivers any texts we send you and keeps its own delivery records. {{end}}{{if .A.Hosts}}{{.A.Hosts}} run the site and database for us. {{end}}They may use it only to provide those services.</p>
 <p><b>We never sell, rent or share your contact details, including a mobile number if you give us one, or your consent to be contacted, with third parties or affiliates for their marketing or promotional purposes.</b></p>
 <p>We would hand over information if the law required it. There are no ads or trackers on these pages. We count how many devices visit, try, play or finish a minute, and turn on reminders each day, and which link they first arrived from. Your browser remembers what it has already reported, and sends no ID, so we can't tell which visits are yours.</p>
 <h2>When it goes</h2>
