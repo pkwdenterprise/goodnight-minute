@@ -1,0 +1,24 @@
+{{define "main"}}
+<p class="name"><a href="/">The Goodnight Minute</a></p>
+<form method="post" action="/text" class="profile texting">
+<h1>One text each evening</h1>
+{{if .Note}}<p class="closed">{{.Note}}</p>{{else}}<p class="lede">It has a link to your minute. Nothing to install.</p>{{end}}
+<input type="hidden" name="src" value="{{.Data}}">
+<label for="evening">What time?</label>
+<select id="evening" name="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
+<label for="phone">US mobile number</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" required>
+<label class="row"><input type="checkbox" name="consent" value="1" required><span>I agree to get one automated text each evening from The Goodnight Minute at this number, at the time I chose, even if that's after 9 PM, until I stop it or the free pilot ends on {{day .EndDate}}. Agreeing isn't a condition of buying anything. Message and data rates may apply. Reply STOP to end or HELP for help.</span></label>
+<p class="hint">By signing up, you confirm you're 18 or older and in the US, and agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>. We don't share your number for anyone's marketing.</p>
+<button class="button" data-send{{if .Note}} disabled{{end}}>Text me a code</button>
+<div class="code" hidden>
+<label for="code">Six-digit code</label>
+<input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6">
+</div>
+<p class="told" role="status"></p>
+<p class="error" role="alert" hidden></p>
+<noscript><p class="error">Signing up needs JavaScript turned on.</p></noscript>
+<p class="small"><a href="/">Not now</a></p>
+</form>
+{{template "foot" .}}
+{{end}}

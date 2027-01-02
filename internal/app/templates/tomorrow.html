@@ -1,0 +1,15 @@
+{{define "main"}}
+<div class="middle tomorrow" data-end="{{.EndDate}}">
+{{if .Note}}<h1>Goodnight.</h1><p class="closed">{{.Note}}</p>
+{{else}}<h1>Same again tomorrow?</h1>
+<label for="evening">What time?</label>
+<select id="evening">{{range times "17:00" "03:00"}}<option value="{{.}}"{{if eq . $.P.Evening}} selected{{end}}>{{pretty .}}</option>{{end}}</select>
+<ul class="how">
+{{if .A.TextReady}}<li><a class="choice first" data-go="/text" href="/text?src={{.Data}}"><b>Text me</b><span>One text a night. Nothing to install.</span></a></li>{{end}}
+<li class="by-calendar"><a class="choice" data-calendar href="/minute.ics"><b>Put it in my calendar</b><span>A nightly alert with the link. Nothing to install, no number.</span></a></li>
+<li class="by-push"><a class="choice" data-go="/remind" href="/remind?src={{.Data}}"><b>Send a notification</b><span class="needs-app">Needs the app on your home screen.</span><span class="no-app">Nothing to install, no number.</span></a></li>
+</ul>
+<p class="after-calendar" role="status" hidden>Tap <b>Add</b> or <b>Save</b> in your calendar and you're done. <span class="google" hidden>Google may alert you a little early, depending on your settings. </span>To stop, delete it there. Goodnight.</p>
+<p class="small"><a href="/">Not now</a></p>{{end}}
+</div>
+{{end}}

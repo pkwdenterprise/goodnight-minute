@@ -49,6 +49,7 @@ type App struct {
 	NightCard bool
 	// Verify confirms phone numbers at signup. Without it nobody is asked for one.
 	Verify    sms.Verifier
+	TextOff   string // why reminders by text are off, for the results page
 	VerifyOff string // why it is off, for the results page
 	Now       func() time.Time
 
@@ -227,10 +228,10 @@ func (a *App) deliver(ctx context.Context, o outgoing) {
 	n.Title, n.Body = words(o.kind)
 	switch o.kind {
 	case "evening":
-		body = "The Goodnight Minute: Ready to wind down? Try a minute of audio or choose your own ritual. " + link + " Reply STOP to opt out."
+		body = "The Goodnight Minute: Ready to wind down? " + link + " Reply STOP to end."
 		n.URL = link + tonightFirst(o.p)
 	case "gentle":
-		body = "The Goodnight Minute: Your evening minute is here if you'd like it. If not, we'll stay quiet. " + link + " Reply STOP to opt out."
+		body = "The Goodnight Minute: Here if you'd like it. If not, we'll stay quiet. " + link + " Reply STOP to end."
 		n.URL = link + tonightFirst(o.p)
 	case "morning":
 		body = "The Goodnight Minute: How did last night go? Did you put the phone down within five minutes of the check-in and stay off your feeds until morning? " +
