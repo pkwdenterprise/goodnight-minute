@@ -22,7 +22,7 @@ No accounts or keys are needed and no real texts are sent. Open the signup page 
 
 1. **Get a texting number approved.** In Twilio, buy a toll-free number and submit toll-free verification, or register a local number for A2P 10DLC. US carriers block texts from unregistered numbers. Reviewers look at the signup page, `https://YOUR-DOMAIN/text`, so put the site online first. Don't set `TWILIO_FROM` until the number is approved, or people will sign up for texts that never arrive. Use these for the form:
    - Use case: one opted-in wellness reminder each evening, optional morning check-in.
-   - Opt-in: web form at `/join` with an unchecked consent box, then a reply of YES.
+   - Opt-in: web form at `/text` with an unchecked consent box, then a code texted to the number and typed back in.
    - Links: `/privacy` and `/terms`.
 2. **Host it on Vercel.** See below. The site works before Twilio is set up, with signup closed, so reviewers can read it.
 3. **Connect Twilio.** Point the number's incoming message webhook (or the Messaging Service's) at `https://YOUR-DOMAIN/sms/in`, method POST. Delivery reports set themselves up. Leave Twilio's standard STOP handling on, because the app relies on it to send the STOP confirmation.
